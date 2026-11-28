@@ -702,6 +702,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return FileResponse(candidate)
             if (candidate / "index.html").is_file():
                 return FileResponse(candidate / "index.html")
+            # Next.js static export emits flat `<route>.html` files (e.g. `onboarding.html`),
+            # so a request for `/onboarding` must resolve to `onboarding.html`.
+            flat_html = (frontend_dist / f"{full_path}.html").resolve()
+            if flat_html.is_file():
+                return FileResponse(flat_html)
             return FileResponse(frontend_dist / "index.html")
     else:
         @app.get("/", tags=["system"])
