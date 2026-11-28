@@ -1,9 +1,11 @@
 "use client";
 
 import React from "react";
-import { Download, Plus, Sparkles, Wifi, WifiOff } from "lucide-react";
+import { Download, LogOut, Plus, Sparkles, Wifi, WifiOff } from "lucide-react";
 import { CampaignAssets, CampaignStatus, ConnectionMode } from "@/types/campaign";
 import { cn } from "@/lib/utils";
+import { useClerkEnabled } from "@/components/ClerkAuthProvider";
+import { SignedIn, UserButton } from "@clerk/clerk-react";
 
 interface TopNavProps {
   campaignId: string | null;
@@ -31,6 +33,20 @@ export function TopNav({
   isExportingZip,
 }: TopNavProps) {
   const isLive = resolvedMode === "live" && !preferMockMode;
+  const clerkEnabled = useClerkEnabled();
+
+  // Guest sign-out just reloads to clear state when Clerk is disabled
+  const GuestSignOut = () => (
+    <button
+      type="button"
+      onClick={() => window.location.reload()}
+      title="Exit Studio"
+      className="inline-flex items-center gap-1.5 border-2 border-black bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase text-black/70 shadow-[2px_2px_0px_#000000] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-red-50 hover:text-red-600 hover:shadow-none"
+    >
+      <LogOut className="h-3 w-3" />
+      <span className="hidden sm:inline">EXIT</span>
+    </button>
+  );
 
   return (
     <header className="sticky top-0 z-30 border-b-2 border-black bg-white/95 backdrop-blur-md">
@@ -112,6 +128,23 @@ export function TopNav({
               <Download className="h-3.5 w-3.5 stroke-[2.5]" />
               <span>{isExportingZip ? "EXPORTING..." : "EXPORT KIT"}</span>
             </button>
+          )}
+
+          {/* Sign-out / user account */}
+          {clerkEnabled ? (
+            <SignedIn>
+              <UserButton
+                afterSignOutUrl="/"
+                appearance={{
+                  elements: {
+                    avatarBox:
+                      "h-8 w-8 border-2 border-black shadow-[2px_2px_0px_#000000]",
+                  },
+                }}
+              />
+            </SignedIn>
+          ) : (
+            <GuestSignOut />
           )}
         </div>
       </div>
