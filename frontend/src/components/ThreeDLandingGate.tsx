@@ -9,6 +9,7 @@ import {
 } from "@clerk/clerk-react";
 import { ArrowRight, LogIn, Sparkles, UserPlus } from "lucide-react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useRuntimeAuthConfig } from "@/components/ClerkAuthProvider";
 import { CampaignWorkspace } from "@/components/CampaignWorkspace";
 
@@ -40,6 +41,8 @@ function InteractiveThreeDGateView({
   geminiEnabled: boolean;
   onEnterPreview?: () => void;
 }) {
+  const router = useRouter();
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#050711] text-white">
       {/* Ambient background glow */}
@@ -95,14 +98,22 @@ function InteractiveThreeDGateView({
               </div>
             ) : clerkEnabled ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => router.push('/onboarding')}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] py-3 text-sm font-bold text-black transition hover:bg-[#059669] hover:text-white"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Get Started</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
                 <SignInButton mode="modal">
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] py-3 text-sm font-bold text-black transition hover:bg-[#059669] hover:text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
                   >
-                    <LogIn className="h-4 w-4" />
-                    <span>Sign In to Studio</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Sign In</span>
                   </button>
                 </SignInButton>
                 <SignUpButton mode="modal">
@@ -118,10 +129,11 @@ function InteractiveThreeDGateView({
             ) : (
               <button
                 type="button"
-                onClick={onEnterPreview}
+                onClick={() => router.push('/onboarding')}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#10B981] py-3 text-sm font-bold text-black transition hover:bg-[#059669] hover:text-white"
               >
-                <span>Enter Studio</span>
+                <Sparkles className="h-4 w-4" />
+                <span>Get Started</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             )}

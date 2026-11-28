@@ -7,8 +7,9 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig({
   test: {
-    environment: "node",
+    environment: "jsdom",
     globals: true,
+    setupFiles: ["./src/__tests__/setup.ts"],
   },
   resolve: {
     alias: {
