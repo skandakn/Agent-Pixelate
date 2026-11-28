@@ -10,7 +10,7 @@ Powered by the **BAND Multi-Agent Protocol**, **Google Gemini**, **Next.js 14**,
 
 [![Live Demo](https://img.shields.io/badge/🌐_Live_Website-agent--pixelate.onrender.com-00E599?style=for-the-badge&logo=render&logoColor=black)](https://agent-pixelate.onrender.com)
 [![CI/CD](https://img.shields.io/github/actions/workflow/status/skandakn/Agent-Pixelate/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI%2FCD)](https://github.com/skandakn/Agent-Pixelate/actions)
-[![Tests](https://img.shields.io/badge/Tests-36%2F36%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
+[![Tests](https://img.shields.io/badge/Tests-37%2F37%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js%2014.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20Python%203.11-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -51,6 +51,8 @@ Powered by the **BAND Multi-Agent Protocol**, **Google Gemini**, **Next.js 14**,
 > [!TIP]
 > **Experience the Live Application:**
 > Launch custom campaigns or test pre-approved industry blueprints directly at **[agent-pixelate.onrender.com](https://agent-pixelate.onrender.com)**.
+> 
+> **New:** Complete the **interactive onboarding questionnaire** at `/onboarding` to receive personalized campaign recommendations based on your goals, platforms, content types, and brand style preferences.
 
 ---
 
@@ -113,6 +115,8 @@ sequenceDiagram
 
 ### 2. Ultra-Minimalist Studio UI
 - **Zero Clutter**: Clean, focused interface designed for maximum creative flow without cognitive bloat.
+- **Interactive MCQ Onboarding**: 6-question guided questionnaire collecting campaign goals, target platforms, content types, brand tone, visual style, and timeline preferences with animated progress tracking and instant recommendations.
+- **Personalized Campaign Packages**: AI-powered results page showing customized agent assignments, deliverable breakdown, feature inclusions, and estimated asset count based on user selections.
 - **1-Click Blueprints**: Instant starter presets (*LumaDrop Hydro*, *Aether Pods*, *Kuroha Matcha*, *Veloce E-Bike*) or clean-slate custom products.
 - **Custom Campaign Launcher**: Input any arbitrary product name, story, and tone to synthesize tailored assets end-to-end.
 
