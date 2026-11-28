@@ -59,9 +59,18 @@ export function CampaignBriefStudio({
 
       {/* 1-Click Starter Blueprints */}
       <div className="mt-4">
-        <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-black/50">
-          Or Choose A Blueprint:
-        </span>
+        <div className="flex items-center justify-between">
+          <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-black/50">
+            Or Choose A Blueprint:
+          </span>
+          <a
+            href="/onboarding"
+            className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#10B981] hover:text-[#059669] transition"
+          >
+            <Sparkles className="h-3 w-3" />
+            <span>Get Personalized Recommendations</span>
+          </a>
+        </div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {DEMO_PRESETS.map((p) => {
             const isSelected = brief.productName === p.brief.productName;
