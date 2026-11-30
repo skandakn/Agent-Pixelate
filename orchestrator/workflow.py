@@ -1372,8 +1372,8 @@ class CampaignCoordinator:
             logger.warning("Gemini JSON generation failed (%s); falling back cleanly.", exc)
             return None
 
-    async def _gemini_generate_image(self, prompt: str) -> tuple[bytes, str] | None:
-        """Generate a real campaign visual via Gemini Nano Banana when `GEMINI_API_KEY` is configured."""
+    async def _gemini_generate_image(self, prompt: str, max_retries: int = 2) -> tuple[bytes, str] | None:
+        """Generate a real campaign visual via Gemini Nano Banana with retry logic."""
         api_key = self.settings.gemini_api_key
         if (
             not api_key
@@ -1386,45 +1386,76 @@ class CampaignCoordinator:
         # Use modern Nano Banana 2 API (Imagen is deprecated)
         model = "gemini-nano-banana-2.1"  # Latest Nano Banana model
         url = "https://generativelanguage.googleapis.com/v1beta/interactions"
-        try:
-            resp = await self._http.post(
-                url,
-                headers={
-                    "x-goog-api-key": api_key,
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": model,
-                    "input": [{"type": "text", "text": prompt}],
-                },
-                timeout=15.0,
-            )
-            if resp.status_code in (400, 403, 404):
-                logger.warning(
-                    "Gemini Nano Banana model unavailable (HTTP %s); disabling for fast studio rendering.",
-                    resp.status_code,
+        
+        for attempt in range(max_retries):
+            try:
+                resp = await self._http.post(
+                    url,
+                    headers={
+                        "x-goog-api-key": api_key,
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "input": [{"type": "text", "text": prompt}],
+                    },
+                    timeout=20.0,  # Increased timeout for image generation
                 )
-                self._gemini_image_disabled = True
-                return None
-            if resp.status_code >= 400:
-                logger.warning("Gemini Nano Banana call HTTP %s: %s", resp.status_code, resp.text[:200])
-                return None
+                
+                if resp.status_code == 200:
+                    data = resp.json()
+                    # Extract base64 image from response
+                    outputs = data.get("outputs", [])
+                    for output in outputs:
+                        if output.get("type") == "image" and output.get("image"):
+                            img_data = output["image"].get("data") or output["image"].get("inline_data", {}).get("data")
+                            if img_data:
+                                raw_bytes = base64.b64decode(img_data)
+                                mime = output["image"].get("mime_type") or "image/png"
+                                logger.info("✅ Generated %d KB image via Gemini Nano Banana (attempt %d)", len(raw_bytes) // 1024, attempt + 1)
+                                return raw_bytes, mime
+                    
+                    logger.warning("⚠️  Nano Banana response OK but no image data found (attempt %d): %s", attempt + 1, str(data)[:200])
+                
+                elif resp.status_code == 429:
+                    # Rate limit - wait and retry
+                    wait_time = 2 ** attempt  # Exponential backoff: 1s, 2s, 4s
+                    logger.warning("⏱️  Nano Banana rate limit (429), retrying in %ds... (attempt %d/%d)", wait_time, attempt + 1, max_retries)
+                    if attempt < max_retries - 1:
+                        await asyncio.sleep(wait_time)
+                        continue
+                    else:
+                        logger.error("❌ Nano Banana rate limit exceeded after %d retries", max_retries)
+                        return None
+                
+                elif resp.status_code in (400, 403, 404):
+                    logger.error("❌ Nano Banana model unavailable (HTTP %s): %s - PERMANENTLY DISABLING", resp.status_code, resp.text[:200])
+                    self._gemini_image_disabled = True
+                    return None
+                
+                else:
+                    logger.warning("⚠️  Nano Banana HTTP %s (attempt %d/%d): %s", resp.status_code, attempt + 1, max_retries, resp.text[:200])
+                    if attempt < max_retries - 1:
+                        await asyncio.sleep(1)
+                        continue
+                    else:
+                        return None
             
-            data = resp.json()
-            # Extract base64 image from response
-            outputs = data.get("outputs", [])
-            for output in outputs:
-                if output.get("type") == "image" and output.get("image"):
-                    img_data = output["image"].get("data") or output["image"].get("inline_data", {}).get("data")
-                    if img_data:
-                        raw_bytes = base64.b64decode(img_data)
-                        mime = output["image"].get("mime_type") or "image/png"
-                        logger.info("Generated %d KB image via Gemini Nano Banana", len(raw_bytes) // 1024)
-                        return raw_bytes, mime
+            except asyncio.TimeoutError:
+                logger.warning("⏱️  Nano Banana timeout (attempt %d/%d)", attempt + 1, max_retries)
+                if attempt < max_retries - 1:
+                    continue
+                else:
+                    return None
             
-            logger.warning("Gemini response OK but no image data found: %s", data)
-        except Exception as exc:
-            logger.warning("Gemini Nano Banana generation failed (%s); using studio photo.", exc)
+            except Exception as exc:
+                logger.warning("❌ Nano Banana generation failed (attempt %d/%d): %s", attempt + 1, max_retries, exc)
+                if attempt < max_retries - 1:
+                    continue
+                else:
+                    return None
+        
+        logger.error("❌ All Nano Banana retry attempts exhausted")
         return None
 
     def _get_product_photo_url(
@@ -1653,9 +1684,12 @@ class CampaignCoordinator:
             )[:3800]
             asset_id = f"asset_{idx + 1}_{uuid4().hex[:6]}"
 
-            # Try real Gemini Flash Image generation first when GEMINI_API_KEY is active
-            img_result = await self._gemini_generate_image(prompt_used)
+            # Try real Gemini Nano Banana generation first when GEMINI_API_KEY is active
+            img_result = await self._gemini_generate_image(prompt_used, max_retries=2)
+            used_ai = img_result is not None
+            
             if img_result is None:
+                logger.warning("⚠️  Concept %d: Nano Banana failed, trying Unsplash fallback for '%s'", idx + 1, req.product_description[:50])
                 img_result = await self._get_product_photo_bytes(
                     req.brand_name, req.product_description, idx
                 )
@@ -1708,7 +1742,7 @@ class CampaignCoordinator:
                 color_tokens=palette,
                 alt_text=f"{req.brand_name} {angle_title} visual for {platform}",
             )
-            return asset, (img_result is not None)
+            return asset, used_ai
 
         # Generate all concepts in parallel for instant visual delivery
         concept_results = await asyncio.gather(
