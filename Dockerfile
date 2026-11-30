@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Agent Pixelate Full-Stack Container (Next.js Static Studio + FastAPI BAND Orchestrator + FFmpeg Video Engine)
 # Compatible with Render, Docker, and Agent37 Cloud Sandboxes (non-root user)
+# REBUILD: 2026-11-30 Nano Banana 2 migration
 
 # --- Stage 1: Build Next.js 14 Static Frontend Studio ---
 FROM node:20-alpine AS frontend-builder
