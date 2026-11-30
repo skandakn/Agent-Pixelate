@@ -27,6 +27,10 @@ services:
         value: imagen-3.0-generate-002
       - key: IMAGE_PROVIDER
         value: auto
+      - key: CORS_ORIGINS
+        value: https://agent-pixelate.onrender.com
+      - key: ORCHESTRATOR_PUBLIC_URL
+        value: https://agent-pixelate.onrender.com
       - key: GEMINI_API_KEY
         sync: false
       - key: BAND_API_KEY
