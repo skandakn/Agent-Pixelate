@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: agent-pixelate
+    runtime: docker
+    repo: https://github.com/skandakn/Agent-Pixelate
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ORCHESTRATOR_HOST
+        value: "0.0.0.0"
+      - key: CAMPAIGN_DATA_DIR
+        value: /data/campaigns
+      - key: BAND_FALLBACK_ON_ERROR
+        value: "true"
+      - key: ENABLE_LOCAL_AGENT_FALLBACK
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BAND_API_KEY
+        sync: false
+      - key: BAND_VISUAL_AGENT_KEY
+        sync: false
+      - key: BAND_COPY_AGENT_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+    disk:
+      name: campaign-data
+      mountPath: /data/campaigns
+      sizeGB: 1
