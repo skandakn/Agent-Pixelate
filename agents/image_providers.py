@@ -438,6 +438,7 @@ class ImageGenerationService:
             return None
 
         supported_aspect = aspect_ratio if aspect_ratio in {"1:1", "16:9", "9:16", "4:3", "3:4"} else "1:1"
+        # Use Imagen 3 — the correct model for image generation via google-genai
         model_name = os.getenv("GEMINI_IMAGE_MODEL", "imagen-3.0-generate-002")
 
         def _invoke() -> bytes | None:
