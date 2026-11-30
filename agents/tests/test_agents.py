@@ -186,3 +186,54 @@ async def test_run_campaign_pipeline_convenience(tmp_path: Path) -> None:
     assert resp.visual_output is not None
     assert resp.copy_output is not None
     assert len(resp.events) >= 8
+
+
+def test_starred_repo_skills_and_copy_humanizer_clean_slop() -> None:
+    """Verify new starred-repo skills load cleanly and anti-slop humanizer scores accurately."""
+    from agents.copy_humanizer import (
+        clean_ai_slop,
+        detect_hook_formula,
+        is_instagram_fold_safe,
+        score_human_copy,
+    )
+
+    skills_dir = Path(__file__).resolve().parent.parent / "skills"
+    loader = FinchSkillLoader(skills_dir)
+    loaded = {s.name: s for s in loader.load_many(["anti_slop_humanizer", "motion_gauntlet_audio"])}
+    assert "anti-slop-humanizer" in loaded
+    assert "motion-gauntlet-audio" in loaded
+    assert loaded["anti-slop-humanizer"].provider == "finchtech.ai"
+
+    sloppy = (
+        "It's not just a bottle — it's a game-changer that will elevate your game, "
+        "delve into purity — in today's fast-paced world — let that sink in."
+    )
+    cleaned, detected = clean_ai_slop(sloppy)
+    assert "game-changer" not in cleaned.lower()
+    assert "elevate your game" not in cleaned.lower()
+    assert "delve into" not in cleaned.lower()
+    assert "let that sink in" not in cleaned.lower()
+    assert len(detected) >= 4
+
+    assert detect_hook_formula("Why drink warm tap water?") == "Direct Question"
+    assert detect_hook_formula("99.9% UV-C purity in 60 seconds") == "Specific Proof"
+    assert detect_hook_formula("Stop buying single-use plastic bottles") == "Contrast Hook"
+
+    assert is_instagram_fold_safe("Clean mineral water in 60 seconds.") is True
+    assert is_instagram_fold_safe("X" * 130) is False
+
+    good_score, good_issues = score_human_copy(
+        "Insulated titanium keeps ice cold for 24 hours without condensation.",
+        hook="Cold water on demand in 60 seconds.",
+        cta="Shop LumaDrop now",
+    )
+    assert good_score == 100
+    assert good_issues == []
+
+    slop_score, slop_issues = score_human_copy(
+        sloppy,
+        hook="Y" * 140,
+        cta="",
+    )
+    assert slop_score <= 40
+    assert len(slop_issues) >= 3

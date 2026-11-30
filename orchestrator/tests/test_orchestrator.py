@@ -294,3 +294,59 @@ async def test_live_band_rest_adapter_requests(tmp_path: Path) -> None:
         assert all(key == "band_test_secret_key" for _, _, key in recorded_calls)
     finally:
         await band.shutdown()
+
+
+def test_voiceover_synthesis_api_and_expanded_slop_critic(tmp_path: Path) -> None:
+    """Verify POST /api/voiceover/synthesize returns playable audio and BandCritic catches expanded AI slop."""
+    from orchestrator.band_control_plane import BandCriticEngine
+    from shared.schemas import CampaignResponse
+
+    settings = Settings(
+        campaign_data_dir=str(tmp_path),
+        band_api_key=None,
+        agents_service_url=None,
+        enable_local_agent_fallback=True,
+    )
+    app = create_app(settings=settings)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/voiceover/synthesize",
+            json={
+                "text": "Meet NovaBrew. Sparkling cold brew built for late-night creators.",
+                "voice": "maya",
+                "brand_tone": "Bold",
+                "speed": 1.0,
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.headers["content-type"].startswith("audio/")
+        assert len(resp.content) > 1000
+
+        bad_resp = client.post("/api/voiceover/synthesize", json={"text": ""})
+        assert bad_resp.status_code == 422
+
+    sloppy_copy = CopyOutput(
+        campaign_id="camp_slop",
+        campaign_tagline="Let that sink in.",
+        brand_voice_summary="Minimal and direct",
+        key_messages=["Clean water"],
+        platform_copies=[
+            PlatformCopy(
+                platform="instagram",
+                headline="Delve into hydration",
+                body_copy="Seamless ecosystem built for athletes.",
+                call_to_action="Shop Now",
+                hashtags=["#NovaBrew"],
+            )
+        ],
+    )
+    sloppy_campaign = CampaignResponse(
+        campaign_id="camp_slop",
+        room_id="room_slop",
+        request=CampaignRequest.model_validate(_sample_request()),
+        copy_output=sloppy_copy,
+    )
+    report = BandCriticEngine().evaluate(sloppy_campaign, [])
+    copy_check = next(c for c in report.checks if c.category == "copy_conversion")
+    assert copy_check.passed is False

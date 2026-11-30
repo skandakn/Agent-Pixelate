@@ -1,4 +1,7 @@
 from pathlib import Path
+from unittest.mock import patch
+import sys
+import types
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
@@ -7,6 +10,10 @@ from orchestrator.video_renderer import (
     build_directors_shot_list,
     build_voiceover_script,
     build_voiceover_beats,
+    resolve_edge_voice,
+    synthesize_foley_sfx_wav,
+    synthesize_voiceover_audio_bytes,
+    _stream_edge_tts_bytes,
     _draw_character_host_overlay,
     _draw_youtube_ad_chrome_overlay,
     _load_font,
@@ -110,3 +117,45 @@ def test_character_and_youtube_overlay_drawing():
     # Validate output image mode and non-empty pixels
     assert img.size == (640, 360)
     assert img.mode == "RGBA"
+
+
+def test_resolve_edge_voice_and_foley_sfx_wav():
+    assert resolve_edge_voice("maya", "Bold") == "en-US-JennyNeural"
+    assert resolve_edge_voice("leo", "Minimalist") == "en-US-AndrewNeural"
+    assert resolve_edge_voice("aria", "Warm") == "en-US-AriaNeural"
+    assert resolve_edge_voice("auto", "Electric Tech") == "en-US-AndrewNeural"
+
+    foley = synthesize_foley_sfx_wav(duration_sec=4.0, scene_cuts=(1.0, 2.5))
+    assert foley[:4] == b"RIFF"
+    assert foley[8:12] == b"WAVE"
+    assert len(foley) > 10000
+
+
+def test_synthesize_voiceover_audio_bytes_offline_fallback():
+    audio_bytes, mime_type = synthesize_voiceover_audio_bytes(
+        "Introducing LumaDrop Hydro. UV-C pure hydration on the move.",
+        voice="maya",
+        brand_tone="Bold",
+        speed=1.0,
+    )
+    assert mime_type in {"audio/wav", "audio/mpeg"}
+    assert len(audio_bytes) > 1000
+
+
+@pytest.mark.asyncio
+async def test_async_stream_edge_tts_collects_audio_chunks():
+    class _FakeCommunicate:
+        def __init__(self, text: str, voice: str, rate: str = "+0%") -> None:
+            self.text = text
+            self.voice = voice
+            self.rate = rate
+
+        async def stream(self):
+            yield {"type": "WordBoundary", "data": b"meta"}
+            yield {"type": "audio", "data": b"ID3chunk1"}
+            yield {"type": "audio", "data": b"chunk2"}
+
+    fake_mod = types.SimpleNamespace(Communicate=_FakeCommunicate)
+    with patch.dict(sys.modules, {"edge_tts": fake_mod}):
+        out = await _stream_edge_tts_bytes("Hello Studio", "en-US-AriaNeural", rate="+10%")
+    assert out == b"ID3chunk1chunk2"

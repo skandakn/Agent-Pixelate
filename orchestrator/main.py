@@ -23,7 +23,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from orchestrator.band_client import BandAdapter
@@ -32,9 +32,9 @@ from orchestrator.event_bus import AsyncEventBus
 from orchestrator.logging_config import RequestTracingMiddleware, setup_structured_logging
 from orchestrator.security import secrets
 from orchestrator.storage import CampaignStore
-from orchestrator.video_renderer import AspectRatio, ShotStyle
+from orchestrator.video_renderer import AspectRatio, ShotStyle, synthesize_voiceover_audio_bytes
 from orchestrator.workflow import CampaignCoordinator
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from shared.schemas import (
     AgentEvent,
     AgentEventInput,
@@ -71,6 +71,16 @@ class VideoRenderRequest(BaseModel):
     enable_character: bool = True
     character_avatar: str = "maya"
     character_position: str = "pip_bottom_right"
+
+
+class VoiceoverSynthesisRequest(BaseModel):
+    """Request payload for real-time neural studio voiceover synthesis."""
+
+    text: str = Field(..., min_length=1, max_length=2500)
+    voice: str = "auto"
+    brand_tone: str = "Bold"
+    speed: float = Field(default=1.0, ge=0.65, le=1.5)
+
 
 logger = logging.getLogger("agent_pixelate.orchestrator")
 
@@ -192,6 +202,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def security_audit() -> dict[str, Any]:
         """Audit status of configured provider secrets and encryption readiness without exposing plaintext."""
         return secrets.get_status_report()
+
+    @app.post("/api/voiceover/synthesize", tags=["video"])
+    async def synthesize_voiceover(payload: VoiceoverSynthesisRequest) -> Response:
+        """Synthesize studio narration via neural edge-tts with offline WAV fallback."""
+        audio_bytes, media_type = await asyncio.to_thread(
+            synthesize_voiceover_audio_bytes,
+            payload.text,
+            payload.voice,
+            payload.brand_tone,
+            payload.speed,
+        )
+        if not audio_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to synthesize voiceover audio stream.",
+            )
+        return Response(
+            content=audio_bytes,
+            media_type=media_type,
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post(
         "/api/campaigns/generate",

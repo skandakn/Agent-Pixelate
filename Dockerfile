@@ -32,9 +32,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=8000 \
     AGENT37_RUNTIME=gvisor
 
-# Install ffmpeg + DejaVu TrueType fonts for cinematic MP4 video rendering
+# Install ffmpeg, espeak-ng fallback TTS & DejaVu TrueType fonts for cinematic MP4 video rendering
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user and persistent campaign volume mountpoint

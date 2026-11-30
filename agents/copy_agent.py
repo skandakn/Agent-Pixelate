@@ -47,14 +47,22 @@ logger = logging.getLogger(__name__)
 
 EventEmitter = Callable[[AgentEvent | dict[str, Any]], Awaitable[None] | None]
 
-BANNED_CLICHES = (
-    "elevate your game",
-    "game-changer",
-    "unleash the power",
-    "in today's fast-paced world",
-    "revolutionary synergy",
-    "delve into",
-)
+try:
+    from agents.copy_humanizer import (
+        EXPANDED_BANNED_CLICHES as BANNED_CLICHES,
+        clean_ai_slop,
+        detect_hook_formula,
+        is_instagram_fold_safe,
+        score_human_copy,
+    )
+except ImportError:  # pragma: no cover - direct agents package import fallback
+    from copy_humanizer import (
+        EXPANDED_BANNED_CLICHES as BANNED_CLICHES,
+        clean_ai_slop,
+        detect_hook_formula,
+        is_instagram_fold_safe,
+        score_human_copy,
+    )
 
 
 def _truncate_words(text: str, max_len: int) -> str:
@@ -192,7 +200,9 @@ def audit_copy_quality(
         body = str(item.get("body_copy") or "").strip()[:4000]
         cta = str(item.get("call_to_action") or "Explore Now").strip()[:160]
 
-        # Anti-cliché sweep
+        # Anti-cliché & AI-slop humanizer sweep
+        headline, _ = clean_ai_slop(headline)
+        body, _ = clean_ai_slop(body)
         for cliche in BANNED_CLICHES:
             pattern = re.compile(re.escape(cliche), re.IGNORECASE)
             headline = pattern.sub("stand apart", headline)

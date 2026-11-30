@@ -654,6 +654,260 @@ def _cache_voiceover_and_return(
     return False
 
 
+EDGE_VOICE_MAP: dict[str, str] = {
+    "maya": "en-US-JennyNeural",
+    "zira": "en-US-JennyNeural",
+    "aria": "en-US-AriaNeural",
+    "leo": "en-US-AndrewNeural",
+    "david": "en-US-AndrewNeural",
+    "pixel": "en-US-SteffanNeural",
+}
+
+_NEURAL_AUDIO_CACHE: dict[tuple[str, str, str, float], tuple[bytes, str]] = {}
+
+
+def resolve_edge_voice(voice: str = "auto", brand_tone: str = "Bold") -> str:
+    """Resolve an avatar/voice preset name into a Microsoft Neural TTS voice ID."""
+    normalized = (voice or "auto").strip().lower()
+    if normalized in EDGE_VOICE_MAP:
+        return EDGE_VOICE_MAP[normalized]
+    tone_lower = (brand_tone or "").lower()
+    if any(k in tone_lower for k in ("minimal", "luxury", "editorial", "warm")):
+        return "en-US-JennyNeural"
+    if any(k in tone_lower for k in ("tech", "bold", "electric", "kinetic")):
+        return "en-US-AndrewNeural"
+    return "en-US-AriaNeural"
+
+
+def _find_ffmpeg_binary() -> str | None:
+    """Locate an `ffmpeg` executable on PATH, WinGet packages, or imageio-ffmpeg."""
+    import shutil
+
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    winget_root = Path.home() / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
+    if winget_root.exists():
+        matches = list(winget_root.glob("Gyan.FFmpeg*/*/bin/ffmpeg.exe"))
+        if matches:
+            return str(matches[0])
+    try:
+        import imageio_ffmpeg  # type: ignore[import-untyped]
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+async def _stream_edge_tts_bytes(clean_script: str, edge_voice: str, rate: str = "+0%") -> bytes:
+    """Collect MP3 audio chunks from edge-tts Communicate stream."""
+    import edge_tts  # type: ignore[import-untyped]
+
+    communicate = edge_tts.Communicate(clean_script, edge_voice, rate=rate)
+    chunks: list[bytes] = []
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            chunks.append(bytes(chunk["data"]))
+    return b"".join(chunks)
+
+
+def _synthesize_edge_tts_mp3(
+    clean_script: str,
+    edge_voice: str,
+    speed: float = 1.0,
+) -> bytes | None:
+    """Run edge-tts safely from sync or worker-thread context; returns MP3 bytes or None."""
+    import asyncio
+    import concurrent.futures
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return None
+
+    rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100))))
+    rate_str = f"{rate_pct:+d}%"
+
+    def _runner() -> bytes:
+        return asyncio.run(_stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str))
+
+    try:
+        try:
+            asyncio.get_running_loop()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                data = pool.submit(_runner).result(timeout=15.0)
+        except RuntimeError:
+            data = _runner()
+        return data if data and len(data) > 256 else None
+    except Exception:
+        return None
+
+
+def _convert_audio_bytes_to_wav(audio_bytes: bytes, suffix: str, output_wav_path: Path) -> bool:
+    """Transcode compressed TTS bytes (e.g. MP3) into 22.05 kHz mono PCM WAV via ffmpeg."""
+    import subprocess
+    import tempfile
+
+    ffmpeg_bin = _find_ffmpeg_binary()
+    if not ffmpeg_bin or not audio_bytes:
+        return False
+
+    tmp_in_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp_in:
+            tmp_in.write(audio_bytes)
+            tmp_in_path = Path(tmp_in.name)
+
+        res = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-i",
+                str(tmp_in_path),
+                "-ar",
+                "22050",
+                "-ac",
+                "1",
+                str(output_wav_path),
+            ],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        return res.returncode == 0 and output_wav_path.exists() and output_wav_path.stat().st_size > 1000
+    except Exception:
+        return False
+    finally:
+        if tmp_in_path is not None:
+            tmp_in_path.unlink(missing_ok=True)
+
+
+def synthesize_foley_sfx_wav(
+    duration_sec: float = 8.0,
+    scene_cuts: tuple[float, ...] = (1.6, 4.0, 6.4),
+) -> bytes:
+    """
+    Generate categorized procedural Foley SFX cues (whooshes, UI badge pops, CTA sub-impact).
+
+    Distilled from `wyzowl/sfx-kit` & `Leonxlnx/earshot`: layers tactile transition swishes
+    just prior to scene cuts and crisp harmonic chimes as lower-third badges enter.
+    """
+    import io
+    import math
+    import struct
+    import wave
+
+    sample_rate = 22050
+    total_samples = max(1, int(sample_rate * max(1.0, duration_sec)))
+    samples = [0.0] * total_samples
+
+    # Pre-cut filtered swishes + post-cut badge pop chimes
+    for cut_t in scene_cuts:
+        whoosh_start = max(0.0, cut_t - 0.16)
+        whoosh_len = 0.24
+        s0 = int(whoosh_start * sample_rate)
+        s1 = min(total_samples, int((whoosh_start + whoosh_len) * sample_rate))
+        span = max(1, s1 - s0)
+        for i in range(s0, s1):
+            u = (i - s0) / span
+            env = math.sin(math.pi * u) ** 1.4
+            sweep_freq = 280.0 + 1150.0 * u
+            tone = math.sin(2.0 * math.pi * sweep_freq * (i / sample_rate))
+            texture = math.sin(2.0 * math.pi * (sweep_freq * 2.13) * (i / sample_rate))
+            samples[i] += env * 0.14 * (0.65 * tone + 0.35 * texture)
+
+        pop_start = min(duration_sec - 0.05, cut_t + 0.12)
+        p0 = max(0, int(pop_start * sample_rate))
+        p1 = min(total_samples, p0 + int(0.14 * sample_rate))
+        pspan = max(1, p1 - p0)
+        for i in range(p0, p1):
+            u = (i - p0) / pspan
+            env = math.exp(-7.5 * u)
+            chime = math.sin(2.0 * math.pi * 880.0 * (i / sample_rate)) + 0.45 * math.sin(
+                2.0 * math.pi * 1320.0 * (i / sample_rate)
+            )
+            samples[i] += env * 0.11 * chime
+
+    # Soft CTA sub-impact on final cut lockup
+    if scene_cuts:
+        cta_t = scene_cuts[-1]
+        c0 = max(0, int(cta_t * sample_rate))
+        c1 = min(total_samples, c0 + int(0.45 * sample_rate))
+        cspan = max(1, c1 - c0)
+        for i in range(c0, c1):
+            u = (i - c0) / cspan
+            env = math.exp(-5.0 * u)
+            sub_freq = 110.0 - 52.0 * u
+            samples[i] += env * 0.22 * math.sin(2.0 * math.pi * sub_freq * (i / sample_rate))
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        packed = bytearray()
+        for val in samples:
+            clamped = max(-0.95, min(0.95, val))
+            packed.extend(struct.pack("<h", int(clamped * 32767)))
+        wf.writeframes(bytes(packed))
+    return buf.getvalue()
+
+
+def synthesize_voiceover_audio_bytes(
+    script: str,
+    voice: str = "auto",
+    brand_tone: str = "Bold",
+    speed: float = 1.0,
+) -> tuple[bytes, str]:
+    """
+    Synthesize studio voiceover audio bytes and MIME type (`audio/mpeg` or `audio/wav`).
+
+    Prefers Microsoft Neural TTS via `edge-tts` so browsers receive crisp human speech;
+    falls back cleanly to `espeak-ng`/SAPI/formant WAV when running offline.
+    """
+    import tempfile
+
+    clean_script = (script or "").strip()
+    if not clean_script:
+        return b"", "audio/wav"
+
+    cache_key = (clean_script, voice.lower(), brand_tone.lower(), round(speed, 2))
+    if cache_key in _NEURAL_AUDIO_CACHE:
+        return _NEURAL_AUDIO_CACHE[cache_key]
+
+    edge_voice = resolve_edge_voice(voice=voice, brand_tone=brand_tone)
+    mp3_bytes = _synthesize_edge_tts_mp3(clean_script, edge_voice, speed=speed)
+    if mp3_bytes:
+        result = (mp3_bytes, "audio/mpeg")
+        if len(_NEURAL_AUDIO_CACHE) >= 64:
+            _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
+        _NEURAL_AUDIO_CACHE[cache_key] = result
+        return result
+
+    tmp_wav_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_wav:
+            tmp_wav_path = Path(tmp_wav.name)
+        ok = _synthesize_voiceover_wav(
+            clean_script,
+            tmp_wav_path,
+            voice=voice,
+            brand_tone=brand_tone,
+            duration_sec=max(4.0, min(20.0, len(clean_script.split()) / 2.2)),
+        )
+        if ok and tmp_wav_path.exists():
+            wav_bytes = tmp_wav_path.read_bytes()
+            result = (wav_bytes, "audio/wav")
+            if len(_NEURAL_AUDIO_CACHE) >= 64:
+                _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
+            _NEURAL_AUDIO_CACHE[cache_key] = result
+            return result
+    finally:
+        if tmp_wav_path is not None:
+            tmp_wav_path.unlink(missing_ok=True)
+
+    return b"", "audio/wav"
+
+
 def _synthesize_voiceover_wav(
     script: str,
     output_wav_path: Path,
@@ -661,7 +915,7 @@ def _synthesize_voiceover_wav(
     brand_tone: str = "Bold",
     duration_sec: float = 8.0,
 ) -> bool:
-    """Synthesize speech into `output_wav_path` using Windows SAPI, macOS say, Linux espeak, or formant fallback."""
+    """Synthesize speech into `output_wav_path` using neural edge-tts, SAPI, say, espeak-ng, or formant fallback."""
     clean_script = script.strip()
     if not clean_script:
         return False
@@ -672,6 +926,13 @@ def _synthesize_voiceover_wav(
         return True
 
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Primary cross-platform human voice: edge-tts neural speech -> WAV
+    edge_voice = resolve_edge_voice(voice=voice, brand_tone=brand_tone)
+    mp3_bytes = _synthesize_edge_tts_mp3(clean_script, edge_voice, speed=1.0)
+    if mp3_bytes and _convert_audio_bytes_to_wav(mp3_bytes, ".mp3", output_wav_path):
+        _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
+        return True
 
     # 1. Windows SAPI (Microsoft Zira / Microsoft David) via PowerShell
     if os.name == "nt" and shutil.which("powershell"):
@@ -1245,34 +1506,27 @@ def _draw_youtube_ad_chrome_overlay(
     spec: VideoRenderSpec,
     accent_rgb: tuple[int, int, int],
 ) -> None:
-    """Render YouTube-styled ad player indicators (Red scrub bar, Ad 0:15 pill, visit advertiser CTA)."""
+    """Render clean commercial spot badge and timeline progress scrubber."""
     yt_y = pad + 10
     yt_x = pad + 14
+    badge_label = f"{spec.aspect_ratio} · Commercial"
     overlay.rounded_rectangle(
-        (yt_x, yt_y, yt_x + 92, yt_y + 24),
+        (yt_x, yt_y, yt_x + 132, yt_y + 24),
         radius=4,
         fill=(0, 0, 0, 180),
         outline=(255, 255, 255, 40),
         width=1,
     )
-    overlay.ellipse((yt_x + 8, yt_y + 8, yt_x + 16, yt_y + 16), fill=(250, 204, 21))
-    overlay.text((yt_x + 22, yt_y + 5), "Ad · 0:15", font=fonts["mono_sm"], fill=(255, 255, 255, 240))
+    overlay.ellipse((yt_x + 8, yt_y + 8, yt_x + 16, yt_y + 16), fill=accent_rgb)
+    overlay.text((yt_x + 22, yt_y + 5), badge_label, font=fonts["mono_sm"], fill=(255, 255, 255, 240))
 
-    adv_x = yt_x + 102
-    overlay.rounded_rectangle(
-        (adv_x, yt_y, adv_x + 138, yt_y + 24),
-        radius=4,
-        fill=(255, 255, 255, 220),
-    )
-    overlay.text((adv_x + 10, yt_y + 5), "Visit advertiser →", font=fonts["mono_sm"], fill=(0, 0, 0, 240))
-
-    # YouTube Red Scrub line at the bottom
+    # Broadcast progress bar at the bottom
     progress = _clamp01(t / duration)
     bar_y = height - 6
     overlay.rectangle((0, bar_y, width, height), fill=(255, 255, 255, 60))
-    overlay.rectangle((0, bar_y, int(width * progress), height), fill=(255, 0, 0, 255))
+    overlay.rectangle((0, bar_y, int(width * progress), height), fill=(*accent_rgb, 255))
     knob_x = int(width * progress)
-    overlay.ellipse((knob_x - 5, bar_y - 3, knob_x + 5, bar_y + 7), fill=(255, 0, 0, 255))
+    overlay.ellipse((knob_x - 5, bar_y - 3, knob_x + 5, bar_y + 7), fill=(*accent_rgb, 255))
 
 
 # ---------------------------------------------------------------------------
@@ -2016,7 +2270,10 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-i",
                 str(vo_wav_path),
                 "-filter_complex",
-                "[1:a]volume=0.30[bg];[2:a]volume=1.15[vo];[bg][vo]amix=inputs=2:duration=first:dropout_transition=2[a]",
+                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=0.36[bg_fmt];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,volume=1.30,asplit=2[vo_key][vo_mix];"
+                "[bg_fmt][vo_key]sidechaincompress=threshold=0.018:ratio=6:attack=25:release=320[bg_ducked];"
+                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2[a]",
                 "-map",
                 "0:v",
                 "-map",

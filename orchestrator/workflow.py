@@ -26,6 +26,7 @@ from uuid import uuid4
 
 import httpx
 
+from agents.copy_humanizer import clean_ai_slop
 from orchestrator.band_client import BandAdapter
 from orchestrator.config import Settings
 from orchestrator.event_bus import AsyncEventBus
@@ -1853,7 +1854,9 @@ class CampaignCoordinator:
         memory_context = "\n\n".join(f"[{m.key} by {m.author}]\n{m.content}" for m in memories)
         gemini_copy = await self._gemini_generate_json(
             (
-                "You are @copy_pixelate, an elite conversion copywriter collaborating in a BAND room. "
+                "You are @copy_pixelate, an elite direct-response copywriter collaborating in a BAND room. "
+                "Write concrete, human copy without AI clichés ('game-changer', 'elevate', 'unleash', 'delve into', "
+                "'not just X, it's Y', or excessive em-dashes). Keep Instagram hooks under 125 characters. "
                 "Return ONLY valid JSON with keys: "
                 '"campaign_tagline" (string, punchy <120 chars), '
                 '"brand_voice_summary" (string), '
@@ -1882,10 +1885,10 @@ class CampaignCoordinator:
                     and isinstance(gemini_copy["platform_copies"][idx], dict)
                     else {}
                 )
-                headline = str(item.get("headline") or f"Meet {req.brand_name}")[:230]
-                body = str(item.get("body_copy") or req.product_description)[:3900]
-                cta = str(item.get("call_to_action") or "Explore Now")[:150]
-                sub = str(item.get("subheadline") or req.campaign_goal)[:390]
+                headline, _ = clean_ai_slop(str(item.get("headline") or f"Meet {req.brand_name}")[:230])
+                body, _ = clean_ai_slop(str(item.get("body_copy") or req.product_description)[:3900])
+                cta, _ = clean_ai_slop(str(item.get("call_to_action") or "Explore Now")[:150])
+                sub, _ = clean_ai_slop(str(item.get("subheadline") or req.campaign_goal)[:390])
                 raw_tags = item.get("hashtags") if isinstance(item.get("hashtags"), list) else []
                 hashtags = [
                     t if str(t).startswith("#") else f"#{t}"
@@ -1895,31 +1898,36 @@ class CampaignCoordinator:
                 parsed_copies.append(
                     PlatformCopy(
                         platform=platform,
-                        headline=headline,
-                        subheadline=sub,
-                        body_copy=body,
-                        call_to_action=cta,
+                        headline=headline or f"Meet {req.brand_name}",
+                        subheadline=sub or req.campaign_goal[:390],
+                        body_copy=body or req.product_description[:3900],
+                        call_to_action=cta or "Explore Now",
                         hashtags=hashtags,
                         linked_asset_id=linked.asset_id if linked else None,
                     )
                 )
 
-            return CopyOutput(
-                campaign_id=campaign.campaign_id,
-                campaign_tagline=str(
-                    gemini_copy.get("campaign_tagline") or f"{req.brand_name}: Built for impact."
-                )[:290],
-                brand_voice_summary=str(
+            tagline, _ = clean_ai_slop(
+                str(gemini_copy.get("campaign_tagline") or f"{req.brand_name}: Built for impact.")[:290]
+            )
+            voice_summary, _ = clean_ai_slop(
+                str(
                     gemini_copy.get("brand_voice_summary")
                     or f"{req.brand_tone} voice tailored to {req.target_audience}."
-                )[:980],
+                )[:980]
+            )
+
+            return CopyOutput(
+                campaign_id=campaign.campaign_id,
+                campaign_tagline=tagline or f"{req.brand_name}: Built for impact.",
+                brand_voice_summary=voice_summary or f"{req.brand_tone} voice tailored to {req.target_audience}.",
                 key_messages=[
-                    str(m) for m in gemini_copy.get("key_messages", []) if str(m).strip()
+                    clean_ai_slop(str(m))[0] for m in gemini_copy.get("key_messages", []) if str(m).strip()
                 ][:5]
                 or [req.product_description],
                 platform_copies=parsed_copies,
                 email_subject_lines=[
-                    str(s) for s in gemini_copy.get("email_subject_lines", []) if str(s).strip()
+                    clean_ai_slop(str(s))[0] for s in gemini_copy.get("email_subject_lines", []) if str(s).strip()
                 ][:5]
                 or [f"Introducing {req.brand_name}"],
                 band_memory_refs=[m.memory_id for m in memories],
@@ -1950,7 +1958,7 @@ class CampaignCoordinator:
                 )
                 cta = "Try it today"
             elif platform == "web_banner":
-                headline = f"{req.brand_name} — Elevate Every Moment"
+                headline = f"{req.brand_name} — Built for Real Results"
                 body = f"{req.product_description}"
                 cta = "Get Started Now"
             else:
@@ -1960,6 +1968,10 @@ class CampaignCoordinator:
                     f"Crafted for {req.target_audience} with a {req.brand_tone.lower()} studio aesthetic."
                 )
                 cta = "Shop the drop"
+
+            headline, _ = clean_ai_slop(headline)
+            body, _ = clean_ai_slop(body)
+            cta, _ = clean_ai_slop(cta)
 
             platform_copies.append(
                 PlatformCopy(

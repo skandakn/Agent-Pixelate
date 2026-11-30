@@ -50,14 +50,7 @@ from shared.schemas import (
     utc_now,
 )
 
-BANNED_COPY_CLICHES = (
-    "elevate your game",
-    "game-changer",
-    "unleash the power",
-    "in today's fast-paced world",
-    "revolutionary synergy",
-    "delve into",
-)
+from agents.copy_humanizer import EXPANDED_BANNED_CLICHES as BANNED_COPY_CLICHES
 
 
 def _slugify_brand(brand_name: str) -> str:

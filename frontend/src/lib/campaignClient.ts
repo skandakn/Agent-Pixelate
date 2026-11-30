@@ -1686,6 +1686,34 @@ export async function pinBandRoomMemory(
   };
 }
 
+export async function synthesizeVoiceoverAudio(params: {
+  text: string;
+  voice?: string;
+  brandTone?: string;
+  speed?: number;
+}): Promise<Blob | null> {
+  const cleanText = params.text.trim();
+  if (!cleanText) return null;
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/voiceover/synthesize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: cleanText,
+        voice: params.voice ?? "auto",
+        brand_tone: params.brandTone ?? "Bold",
+        speed: params.speed ?? 1.0,
+      }),
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function approveBandHandoff(
   campaignId: string,
   approved: boolean,

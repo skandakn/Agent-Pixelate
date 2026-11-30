@@ -2,9 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bell,
   Download,
-  ExternalLink,
   FileText,
   Loader2,
   Mic,
@@ -16,8 +14,6 @@ import {
   Smartphone,
   Sparkles,
   Square,
-  ThumbsDown,
-  ThumbsUp,
   Tv,
   User,
   Volume2,
@@ -35,6 +31,7 @@ import {
   VisualCreative,
 } from "@/types/campaign";
 import { cn, slugify } from "@/lib/utils";
+import { synthesizeVoiceoverAudio } from "@/lib/campaignClient";
 import {
   CHARACTER_AVATARS,
   CharacterRenderState,
@@ -187,19 +184,18 @@ export function VideoStudioPlayer({
   const [playerMode, setPlayerMode] = useState<"studio" | "mp4">("studio");
   const [isPlayingCanvas, setIsPlayingCanvas] = useState(true);
   const [isRecordingWebm, setIsRecordingWebm] = useState(false);
-  const [launchBannerNotice, setLaunchBannerNotice] = useState(false);
 
-  // YouTube Player Shell State
-  const [isSubscribed, setIsSubscribed] = useState(false);
-  const [isLiked, setIsLiked] = useState(false);
-  const [isDisliked, setIsDisliked] = useState(false);
-  const [likeCount, setLikeCount] = useState(48200);
+  // Studio Player State
   const [showCaptions, setShowCaptions] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.85);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [isSynthesizingAudio, setIsSynthesizingAudio] = useState(false);
+  const [voiceSourceLabel, setVoiceSourceLabel] = useState<
+    "idle" | "neural" | "speech"
+  >("idle");
 
   // Character Animation & Viseme Presenter State (LatentSync & TalkCraft)
   const [enableCharacter, setEnableCharacter] = useState(true);
@@ -235,23 +231,90 @@ export function VideoStudioPlayer({
   const [voiceoverScript, setVoiceoverScript] = useState("");
   const effectiveScript = voiceoverScript.trim() || defaultVoiceoverScript;
 
-  // Real Web Speech API Narration Player
-  const startSpeechNarration = useCallback(
-    (forceEnable = false) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setIsAuditioning(false);
-        return;
+  // Audio Engine Refs (Neural edge-tts + Web Audio AnalyserNode + SpeechSynthesis fallback)
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const freqBinsRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const audioEnergyRef = useRef<number>(0);
+  const lastCutIndexRef = useRef<number>(-1);
+
+  const playSceneFoleyCue = useCallback(() => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || ctx.state !== "running" || isMuted) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.032 * volume, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } catch {
+      // Ignore procedural Foley failures cleanly
+    }
+  }, [isMuted, volume]);
+
+  const stopSpeechNarration = useCallback(() => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {
+        // Ignore teardown issues
       }
-      if ((!enableVoiceover && !forceEnable) || isMuted) {
-        setIsAuditioning(false);
-        return;
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    analyserRef.current = null;
+    freqBinsRef.current = null;
+    audioEnergyRef.current = 0;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsAuditioning(false);
+    setIsSynthesizingAudio(false);
+    setVoiceSourceLabel("idle");
+  }, []);
+
+  const speakViaWebSpeech = useCallback(
+    async (scriptText: string, forceEnable: boolean): Promise<boolean> => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        return false;
+      }
+      if ((!enableVoiceover && !forceEnable) || (isMuted && !forceEnable)) {
+        return false;
       }
 
       try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(effectiveScript);
-        const voices = window.speechSynthesis.getVoices();
+        const synth = window.speechSynthesis;
+        synth.cancel();
 
+        let voices = synth.getVoices();
+        if (voices.length === 0) {
+          voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              resolve(synth.getVoices());
+            };
+            synth.addEventListener("voiceschanged", finish, { once: true });
+            setTimeout(finish, 350);
+          });
+        }
+
+        const utter = new SpeechSynthesisUtterance(scriptText);
         if (
           selectedVoice === "david" ||
           (selectedVoice === "auto" &&
@@ -259,21 +322,14 @@ export function VideoStudioPlayer({
               brief.brandTone.toLowerCase().includes(k)
             ))
         ) {
-          const male = voices.find(
-            (v) =>
-              v.name.toLowerCase().includes("david") ||
-              v.name.toLowerCase().includes("male") ||
-              v.name.toLowerCase().includes("guy")
+          const male = voices.find((v) =>
+            /david|andrew|guy|male|mark/i.test(v.name)
           );
           if (male) utter.voice = male;
           utter.pitch = 0.95;
         } else {
-          const female = voices.find(
-            (v) =>
-              v.name.toLowerCase().includes("zira") ||
-              v.name.toLowerCase().includes("female") ||
-              v.name.toLowerCase().includes("aria") ||
-              v.name.toLowerCase().includes("samantha")
+          const female = voices.find((v) =>
+            /zira|aria|jenny|samantha|female/i.test(v.name)
           );
           if (female) utter.voice = female;
           utter.pitch = 1.05;
@@ -281,35 +337,128 @@ export function VideoStudioPlayer({
 
         utter.rate = playbackSpeed;
         utter.volume = volume;
+        utter.onend = () => {
+          setIsAuditioning(false);
+          setVoiceSourceLabel("idle");
+        };
+        utter.onerror = () => {
+          setIsAuditioning(false);
+          setVoiceSourceLabel("idle");
+        };
 
-        utter.onend = () => setIsAuditioning(false);
-        utter.onerror = () => setIsAuditioning(false);
-
-        window.speechSynthesis.speak(utter);
+        setIsAuditioning(true);
+        setVoiceSourceLabel("speech");
+        synth.speak(utter);
+        return true;
       } catch {
-        setIsAuditioning(false);
+        return false;
       }
     },
-    [effectiveScript, enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume, brief.brandTone]
+    [brief.brandTone, enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume]
   );
 
-  const stopSpeechNarration = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsAuditioning(false);
-  }, []);
+  // Real Cross-Platform Narration Engine: Neural Backend TTS -> AnalyserNode + Web Speech fallback
+  const startSpeechNarration = useCallback(
+    async (forceEnable = false) => {
+      stopSpeechNarration();
+      if ((!enableVoiceover && !forceEnable) || (isMuted && !forceEnable)) {
+        return;
+      }
+      if (forceEnable) {
+        setIsMuted(false);
+      }
+
+      setIsSynthesizingAudio(true);
+      try {
+        const audioBlob = await synthesizeVoiceoverAudio({
+          text: effectiveScript,
+          voice: selectedVoice,
+          brandTone: brief.brandTone,
+          speed: playbackSpeed,
+        });
+
+        if (audioBlob && typeof window !== "undefined") {
+          const url = URL.createObjectURL(audioBlob);
+          audioUrlRef.current = url;
+          const audio = new Audio(url);
+          audio.volume = volume;
+          audio.playbackRate = playbackSpeed;
+          audioRef.current = audio;
+
+          // Attach Web Audio AnalyserNode for real frequency-driven lip-sync & waveform bars
+          try {
+            const AudioCtx =
+              window.AudioContext ||
+              (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                .webkitAudioContext;
+            if (AudioCtx) {
+              const ctx = audioCtxRef.current ?? new AudioCtx();
+              audioCtxRef.current = ctx;
+              if (ctx.state === "suspended") {
+                await ctx.resume();
+              }
+              const source = ctx.createMediaElementSource(audio);
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 64;
+              source.connect(analyser);
+              analyser.connect(ctx.destination);
+              analyserRef.current = analyser;
+              freqBinsRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+            }
+          } catch {
+            // Even if Web Audio Analyser cannot attach, direct audio.play() still outputs sound
+          }
+
+          audio.onended = () => {
+            stopSpeechNarration();
+          };
+          audio.onerror = () => {
+            stopSpeechNarration();
+          };
+
+          setIsAuditioning(true);
+          setVoiceSourceLabel("neural");
+          await audio.play();
+          return;
+        }
+
+        const spoke = await speakViaWebSpeech(effectiveScript, forceEnable);
+        if (!spoke) {
+          setIsAuditioning(false);
+          setVoiceSourceLabel("idle");
+        }
+      } catch {
+        const spoke = await speakViaWebSpeech(effectiveScript, forceEnable);
+        if (!spoke) {
+          setIsAuditioning(false);
+          setVoiceSourceLabel("idle");
+        }
+      } finally {
+        setIsSynthesizingAudio(false);
+      }
+    },
+    [
+      brief.brandTone,
+      effectiveScript,
+      enableVoiceover,
+      isMuted,
+      playbackSpeed,
+      selectedVoice,
+      speakViaWebSpeech,
+      stopSpeechNarration,
+      volume,
+    ]
+  );
 
   const handleAuditionVoiceover = useCallback(() => {
-    if (isAuditioning) {
+    if (isAuditioning || isSynthesizingAudio) {
       stopSpeechNarration();
     } else {
       setEnableVoiceover(true);
       setIsMuted(false);
-      setIsAuditioning(true);
-      startSpeechNarration(true);
+      void startSpeechNarration(true);
     }
-  }, [isAuditioning, startSpeechNarration, stopSpeechNarration]);
+  }, [isAuditioning, isSynthesizingAudio, startSpeechNarration, stopSpeechNarration]);
 
   useEffect(() => {
     return () => {
@@ -493,7 +642,7 @@ export function VideoStudioPlayer({
         ctx.restore();
       }
 
-      // 6. Live Audio Waveform Visualizer Bars (YouTube Music/Podcast Style)
+      // 6. Live Audio Waveform Visualizer Bars (AnalyserNode real speech energy when active)
       ctx.save();
       const numBars = 24;
       const barTotalW = width * 0.32;
@@ -501,20 +650,48 @@ export function VideoStudioPlayer({
       const startX = width / 2 - barTotalW / 2;
       const barBaseY = height - pad - 12;
 
-      for (let i = 0; i < numBars; i++) {
-        const energy = Math.abs(
-          Math.sin(timestamp * 0.008 + i * 0.4) * Math.cos(timestamp * 0.004 + i * 0.2)
-        );
-        const barH = 4 + energy * (height * 0.04);
-        ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + energy * 0.6).toFixed(2)})`;
-        ctx.fillRect(startX + i * (barW + 2), barBaseY - barH, barW, barH);
+      if (beatIndex !== lastCutIndexRef.current) {
+        if (lastCutIndexRef.current !== -1 && isPlayingCanvas) {
+          playSceneFoleyCue();
+        }
+        lastCutIndexRef.current = beatIndex;
+      }
+
+      const activeAnalyser = analyserRef.current;
+      const freqBins = freqBinsRef.current;
+      let sampledEnergy = 0;
+
+      if (activeAnalyser && freqBins && isAuditioning) {
+        activeAnalyser.getByteFrequencyData(freqBins);
+        for (let i = 0; i < numBars; i++) {
+          const binVal = freqBins[Math.min(freqBins.length - 1, i)] / 255;
+          sampledEnergy += binVal;
+          const barH = 4 + binVal * (height * 0.048);
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + binVal * 0.6).toFixed(2)})`;
+          ctx.fillRect(startX + i * (barW + 2), barBaseY - barH, barW, barH);
+        }
+        audioEnergyRef.current = Math.min(1, (sampledEnergy / numBars) * 1.85);
+      } else {
+        for (let i = 0; i < numBars; i++) {
+          const energy = Math.abs(
+            Math.sin(timestamp * 0.008 + i * 0.4) * Math.cos(timestamp * 0.004 + i * 0.2)
+          );
+          const amplitude = isAuditioning || isPlayingCanvas ? energy : energy * 0.25;
+          sampledEnergy += amplitude;
+          const barH = 4 + amplitude * (height * 0.04);
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + amplitude * 0.6).toFixed(2)})`;
+          ctx.fillRect(startX + i * (barW + 2), barBaseY - barH, barW, barH);
+        }
+        audioEnergyRef.current = Math.min(1, 0.35 + Math.sin(timestamp * 0.01) * 0.35);
       }
       ctx.restore();
 
       // 7. Interactive Procedural Character Host Avatar (LatentSync & TalkCraft)
       if (enableCharacter) {
         const isSpeaking = isPlayingCanvas || isAuditioning;
-        const audioEnergy = 0.5 + Math.sin(timestamp * 0.01) * 0.4;
+        const audioEnergy = isAuditioning
+          ? Math.max(0.2, audioEnergyRef.current)
+          : 0.45 + Math.sin(timestamp * 0.01) * 0.35;
         const charW = Math.round(width * 0.28);
         const charH = Math.round(height * 0.22);
         const charX =
@@ -562,6 +739,7 @@ export function VideoStudioPlayer({
       isAuditioning,
       isPlayingCanvas,
       playbackSpeed,
+      playSceneFoleyCue,
       selectedAvatar,
       characterPosition,
       showCaptions,
@@ -571,6 +749,10 @@ export function VideoStudioPlayer({
   const activeVideo = videos[activeVideoIndex] ?? videos[0];
 
   useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = isMuted ? 0 : volume;
+      audioRef.current.playbackRate = playbackSpeed;
+    }
     if (playerMode === "mp4" && activeVideo) {
       const vid = videoRef.current;
       if (vid) {
@@ -594,7 +776,14 @@ export function VideoStudioPlayer({
   const togglePlayback = () => {
     if (playerMode === "mp4" && videoRef.current) {
       if (videoRef.current.paused) {
-        void videoRef.current.play();
+        videoRef.current.muted = isMuted;
+        void videoRef.current.play().catch(() => {
+          // If unmuted autoplay is blocked, play cleanly muted and allow user to unmute
+          if (videoRef.current) {
+            videoRef.current.muted = true;
+            void videoRef.current.play();
+          }
+        });
         setIsPlayingCanvas(true);
       } else {
         videoRef.current.pause();
@@ -602,10 +791,15 @@ export function VideoStudioPlayer({
       }
       return;
     }
-    setIsPlayingCanvas((prev) => {
-      if (prev) stopSpeechNarration();
-      return !prev;
-    });
+    if (isPlayingCanvas) {
+      stopSpeechNarration();
+      setIsPlayingCanvas(false);
+    } else {
+      setIsPlayingCanvas(true);
+      if (enableVoiceover && !isMuted) {
+        void startSpeechNarration(true);
+      }
+    }
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -769,100 +963,76 @@ export function VideoStudioPlayer({
         </div>
       )}
 
-      {/* 1. YouTube Video Studio Shell */}
+      {/* 1. Studio Monitor Player Shell */}
       <div className="overflow-hidden rounded-xl border border-black/10 bg-[#0F0F12] text-white shadow-xl">
-        {/* YouTube Top Bar Header */}
+        {/* Clean Commercial Broadcast Top Header (no fake social counters/chrome) */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#16161C] px-4 py-2.5">
           <div className="flex items-center gap-3">
-            {/* Channel Avatar */}
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-[#FF0000] to-[#FF4E50] text-white shadow-md">
               <Play className="h-4 w-4 fill-white" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-sm text-white">Agent Pixelate Studios</span>
+                <span className="font-semibold text-sm text-white">
+                  {brief.productName.trim() || "Agent Pixelate"} — Commercial Studio
+                </span>
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#10B981] text-[9px] font-black text-black">
                   ✓
                 </span>
-                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/70">
-                  Ad · 0:15
+                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/75">
+                  {aspectRatio} · 0:08
                 </span>
               </div>
-              <p className="font-mono text-[11px] text-white/50">1.48M subscribers • 124,580 views</p>
+              <p className="font-mono text-[11px] text-white/55">
+                {selectedRecipe.label} ·{" "}
+                {playerMode === "mp4" ? "Rendered MP4 Track" : "Real-Time Director Stage"}
+              </p>
             </div>
           </div>
 
-          {/* YouTube Interactive Actions */}
+          {/* Functional Voiceover & Audio Controls */}
           <div className="flex items-center gap-2">
-            {/* Subscribe Button */}
             <button
               type="button"
-              onClick={() => setIsSubscribed((s) => !s)}
+              onClick={handleAuditionVoiceover}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition",
-                isSubscribed
-                  ? "bg-white/15 text-white hover:bg-white/25"
-                  : "bg-[#FF0000] text-white hover:bg-[#CC0000]"
+                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition",
+                isAuditioning || isSynthesizingAudio
+                  ? "bg-[#10B981] text-black shadow-sm"
+                  : "border border-white/20 bg-white/10 text-white hover:bg-white/20"
               )}
             >
-              {isSubscribed ? (
-                <>
-                  <Bell className="h-3.5 w-3.5 fill-current" />
-                  <span>Subscribed</span>
-                </>
+              {isSynthesizingAudio ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isAuditioning ? (
+                <Square className="h-3 w-3 fill-current" />
               ) : (
-                <span>Subscribe</span>
+                <Volume2 className="h-3.5 w-3.5" />
               )}
+              <span>
+                {isSynthesizingAudio
+                  ? "Synthesizing Voice..."
+                  : isAuditioning
+                    ? voiceSourceLabel === "neural"
+                      ? "Stop Neural Voice"
+                      : "Stop Speech"
+                    : "Play Voiceover"}
+              </span>
             </button>
 
-            {/* Like / Dislike */}
-            <div className="flex items-center rounded-full bg-white/10 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsLiked((l) => !l);
-                  if (!isLiked) {
-                    setIsDisliked(false);
-                    setLikeCount((c) => c + 1);
-                  } else {
-                    setLikeCount((c) => c - 1);
-                  }
-                }}
-                className={cn(
-                  "flex items-center gap-1 rounded-l-full px-3 py-1 font-mono transition hover:bg-white/10",
-                  isLiked && "text-[#10B981]"
-                )}
-              >
-                <ThumbsUp className="h-3.5 w-3.5" />
-                <span>{Math.round(likeCount / 1000)}K</span>
-              </button>
-              <div className="h-3.5 w-[1px] bg-white/20" />
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDisliked((d) => !d);
-                  if (!isDisliked) setIsLiked(false);
-                }}
-                className={cn(
-                  "rounded-r-full px-2.5 py-1 transition hover:bg-white/10",
-                  isDisliked && "text-red-400"
-                )}
-              >
-                <ThumbsDown className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* Visit Advertiser Link */}
             <button
               type="button"
-              onClick={() => {
-                setLaunchBannerNotice(true);
-                setTimeout(() => setLaunchBannerNotice(false), 2500);
-              }}
-              className="hidden sm:inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20 transition"
+              onClick={() => setIsMuted((m) => !m)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition",
+                isMuted
+                  ? "border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
+                  : "border-white/15 bg-white/5 text-white/80 hover:bg-white/15"
+              )}
+              title={isMuted ? "Unmute Audio" : "Mute Audio"}
             >
-              <span>{launchBannerNotice ? `Launch Page Ready ✓` : "Visit Advertiser"}</span>
-              <ExternalLink className="h-3 w-3" />
+              {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+              <span>{isMuted ? "Unmute" : "Audio On"}</span>
             </button>
           </div>
         </div>
