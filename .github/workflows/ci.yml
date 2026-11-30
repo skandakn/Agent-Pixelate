@@ -76,7 +76,7 @@ jobs:
 
       - name: Install Frontend Dependencies
         working-directory: ./frontend
-        run: npm ci --legacy-peer-deps
+        run: npm ci --legacy-peer-deps --legacy-peer-deps
 
       - name: Run ESLint
         working-directory: ./frontend
