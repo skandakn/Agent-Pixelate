@@ -1373,7 +1373,7 @@ class CampaignCoordinator:
             return None
 
     async def _gemini_generate_image(self, prompt: str) -> tuple[bytes, str] | None:
-        """Generate a real campaign visual via Gemini Imagen when `GEMINI_API_KEY` is configured."""
+        """Generate a real campaign visual via Gemini Nano Banana when `GEMINI_API_KEY` is configured."""
         api_key = self.settings.gemini_api_key
         if (
             not api_key
@@ -1383,43 +1383,48 @@ class CampaignCoordinator:
         ):
             return None
 
-        model = self.settings.gemini_image_model
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        # Use modern Nano Banana 2 API (Imagen is deprecated)
+        model = "gemini-nano-banana-2.1"  # Latest Nano Banana model
+        url = "https://generativelanguage.googleapis.com/v1beta/interactions"
         try:
             resp = await self._http.post(
                 url,
-                params={"key": api_key},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseModalities": ["IMAGE"]},
+                headers={
+                    "x-goog-api-key": api_key,
+                    "Content-Type": "application/json",
                 },
-                timeout=6.0,
+                json={
+                    "model": model,
+                    "input": [{"type": "text", "text": prompt}],
+                },
+                timeout=15.0,
             )
             if resp.status_code in (400, 403, 404):
                 logger.warning(
-                    "Gemini image model %s unavailable (HTTP %s); disabling for fast studio SVG rendering.",
-                    model,
+                    "Gemini Nano Banana model unavailable (HTTP %s); disabling for fast studio rendering.",
                     resp.status_code,
                 )
                 self._gemini_image_disabled = True
                 return None
             if resp.status_code >= 400:
-                logger.warning("Gemini image call (%s) HTTP %s", model, resp.status_code)
+                logger.warning("Gemini Nano Banana call HTTP %s: %s", resp.status_code, resp.text[:200])
                 return None
+            
             data = resp.json()
-            parts = (
-                data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [])
-            )
-            for part in parts:
-                inline = part.get("inlineData") or part.get("inline_data")
-                if isinstance(inline, dict) and inline.get("data"):
-                    raw_bytes = base64.b64decode(inline["data"])
-                    mime = str(inline.get("mimeType") or inline.get("mime_type") or "image/png")
-                    return raw_bytes, mime
+            # Extract base64 image from response
+            outputs = data.get("outputs", [])
+            for output in outputs:
+                if output.get("type") == "image" and output.get("image"):
+                    img_data = output["image"].get("data") or output["image"].get("inline_data", {}).get("data")
+                    if img_data:
+                        raw_bytes = base64.b64decode(img_data)
+                        mime = output["image"].get("mime_type") or "image/png"
+                        logger.info("Generated %d KB image via Gemini Nano Banana", len(raw_bytes) // 1024)
+                        return raw_bytes, mime
+            
+            logger.warning("Gemini response OK but no image data found: %s", data)
         except Exception as exc:
-            logger.warning("Gemini image generation failed (%s); using studio photo.", exc)
+            logger.warning("Gemini Nano Banana generation failed (%s); using studio photo.", exc)
         return None
 
     def _get_product_photo_url(
