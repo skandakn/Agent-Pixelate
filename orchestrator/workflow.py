@@ -1373,7 +1373,7 @@ class CampaignCoordinator:
             return None
 
     async def _gemini_generate_image(self, prompt: str) -> tuple[bytes, str] | None:
-        """Generate a real campaign visual via Gemini Flash Image when `GEMINI_API_KEY` is configured."""
+        """Generate a real campaign visual via Gemini Imagen when `GEMINI_API_KEY` is configured."""
         api_key = self.settings.gemini_api_key
         if (
             not api_key
@@ -1383,7 +1383,7 @@ class CampaignCoordinator:
         ):
             return None
 
-        model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-lite-image")
+        model = self.settings.gemini_image_model
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
             resp = await self._http.post(

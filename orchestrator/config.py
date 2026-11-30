@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     finch_api_key: str | None = Field(default=None)
     openai_api_key: str | None = Field(default=None)
     gemini_api_key: str | None = Field(default=None)
+    gemini_text_model: str = Field(default="gemini-2.5-flash")
+    gemini_image_model: str = Field(default="imagen-3.0-generate-002")
+    image_provider: str = Field(default="auto")
 
     # WebSocket keepalive interval
     ws_heartbeat_interval_s: float = Field(default=20.0)
