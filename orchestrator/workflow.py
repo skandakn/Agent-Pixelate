@@ -1467,7 +1467,7 @@ class CampaignCoordinator:
             urls = [
                 "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
                 "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1200&q=80",
+                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80&sat=-20&con=15",
                 "https://images.unsplash.com/photo-1589365278144-c9e705f843ba?auto=format&fit=crop&w=1200&q=80",
             ]
         elif any(k in haystack for k in ("earbud", "audio", "noise", "headphone", "sound", "acoustic", "pod", "aether")):
@@ -1540,7 +1540,7 @@ class CampaignCoordinator:
             urls = [
                 "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
                 "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1200&q=80",
+                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80&sat=-20&con=15",
                 "https://images.unsplash.com/photo-1589365278144-c9e705f843ba?auto=format&fit=crop&w=1200&q=80",
             ]
         elif any(k in haystack for k in ("earbud", "audio", "noise", "headphone", "sound", "acoustic", "pod", "aether")):

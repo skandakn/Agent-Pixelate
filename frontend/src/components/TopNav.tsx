@@ -1,11 +1,11 @@
 "use client";
 
 import React from "react";
-import { Download, LogOut, Plus, Sparkles, Wifi, WifiOff } from "lucide-react";
+import { Download, LogOut, Plus, SlidersHorizontal, Sparkles, Wifi, WifiOff } from "lucide-react";
 import { CampaignAssets, CampaignStatus, ConnectionMode } from "@/types/campaign";
 import { cn } from "@/lib/utils";
 import { useClerkEnabled } from "@/components/ClerkAuthProvider";
-import { SignedIn, UserButton } from "@clerk/clerk-react";
+import { SignedIn, SignedOut, UserButton } from "@clerk/clerk-react";
 
 interface TopNavProps {
   campaignId: string | null;
@@ -28,6 +28,7 @@ export function TopNav({
   resolvedMode,
   assets,
   onToggleMockMode,
+  onOpenMobileDrawer,
   onNewCustomRun,
   onExportZip,
   isExportingZip,
@@ -35,11 +36,13 @@ export function TopNav({
   const isLive = resolvedMode === "live" && !preferMockMode;
   const clerkEnabled = useClerkEnabled();
 
-  // Guest sign-out just reloads to clear state when Clerk is disabled
+  // Guest sign-out returns cleanly to the landing gate
   const GuestSignOut = () => (
     <button
       type="button"
-      onClick={() => window.location.reload()}
+      onClick={() => {
+        window.location.href = "/";
+      }}
       title="Exit Studio"
       className="inline-flex items-center gap-1.5 border-2 border-black bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase text-black/70 shadow-[2px_2px_0px_#000000] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:bg-red-50 hover:text-red-600 hover:shadow-none"
     >
@@ -50,14 +53,14 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-30 border-b-2 border-black bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-2.5 sm:gap-4 sm:px-6">
         {/* Left: Brand */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center border-2 border-black bg-[#10B981] text-black shadow-[2px_2px_0px_#000000]">
-            <Sparkles className="h-4 w-4 stroke-[2.5]" />
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center border-2 border-black bg-[#10B981] text-black shadow-[2px_2px_0px_#000000]">
+            <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[2.5]" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-base font-black tracking-tight text-black sm:text-lg">
+            <span className="font-display text-sm font-black tracking-tight text-black sm:text-lg">
               PIXELATE
             </span>
             <span className="hidden font-mono text-[10px] font-bold uppercase tracking-widest text-black/50 sm:inline">
@@ -87,15 +90,27 @@ export function TopNav({
         </div>
 
         {/* Right: Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onOpenMobileDrawer && (
+            <button
+              type="button"
+              onClick={onOpenMobileDrawer}
+              className="inline-flex items-center gap-1 border-2 border-black bg-white px-2 py-1.5 font-mono text-[11px] font-bold uppercase text-black shadow-[2px_2px_0px_#000000] sm:px-2.5 sm:text-xs lg:hidden"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>BRIEF</span>
+            </button>
+          )}
+
           {onNewCustomRun && (
             <button
               type="button"
               onClick={onNewCustomRun}
-              className="inline-flex items-center gap-1.5 border-2 border-black bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-black shadow-[2px_2px_0px_#000000] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-none hover:bg-gray-50"
+              title="New Custom Campaign Run"
+              className="inline-flex items-center gap-1.5 border-2 border-black bg-white px-2 py-1.5 font-mono text-xs font-bold uppercase text-black shadow-[2px_2px_0px_#000000] transition-all hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-none hover:bg-gray-50 sm:px-3"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-              <span>NEW RUN</span>
+              <span className="hidden sm:inline">NEW RUN</span>
             </button>
           )}
 
@@ -115,7 +130,15 @@ export function TopNav({
             ) : (
               <Wifi className="h-3 w-3 text-[#10B981]" />
             )}
-            <span>{preferMockMode ? "SIMULATED" : isLive ? "LIVE ENGINE" : "CONNECTING"}</span>
+            <span>
+              {preferMockMode
+                ? "SIMULATED"
+                : isLive
+                  ? "LIVE ENGINE"
+                  : status === "idle"
+                    ? "READY · LIVE"
+                    : "SIMULATED"}
+            </span>
           </button>
 
           {assets && (
@@ -132,17 +155,22 @@ export function TopNav({
 
           {/* Sign-out / user account */}
           {clerkEnabled ? (
-            <SignedIn>
-              <UserButton
-                afterSignOutUrl="/"
-                appearance={{
-                  elements: {
-                    avatarBox:
-                      "h-8 w-8 border-2 border-black shadow-[2px_2px_0px_#000000]",
-                  },
-                }}
-              />
-            </SignedIn>
+            <>
+              <SignedIn>
+                <UserButton
+                  afterSignOutUrl="/"
+                  appearance={{
+                    elements: {
+                      avatarBox:
+                        "h-8 w-8 border-2 border-black shadow-[2px_2px_0px_#000000]",
+                    },
+                  }}
+                />
+              </SignedIn>
+              <SignedOut>
+                <GuestSignOut />
+              </SignedOut>
+            </>
           ) : (
             <GuestSignOut />
           )}

@@ -81,19 +81,38 @@ const QUICK_DIRECTIVES = [
 ];
 
 function renderHighlightedMentions(text: string): React.ReactNode {
-  const parts = text.split(/(@[a-zA-Z0-9_]+)/g);
-  return parts.map((part, idx) =>
-    part.startsWith("@") ? (
-      <span
-        key={idx}
-        className="rounded-md bg-[#0071E3]/[0.12] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0066CC]"
-      >
-        {part}
-      </span>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
+  const normalized = text.replace(/^#{1,4}\s+/gm, "");
+  const parts = normalized.split(/(@[a-zA-Z0-9_]+|\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("@")) {
+      return (
+        <span
+          key={idx}
+          className="rounded-md bg-[#0071E3]/[0.12] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0066CC]"
+        >
+          {part}
+        </span>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#1D1D1F]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px] text-neutral-800"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
 }
 
 export function BandCollaborationRoom({

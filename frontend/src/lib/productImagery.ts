@@ -40,7 +40,7 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Macro Craftsmanship",
         style: "macro",
-        imageUrl: "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1400&q=85",
+        imageUrl: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1400&q=85&sat=-20&con=15",
         description: "Extreme tactile macro detailing lid texture, silicone grip, and condensation beads.",
         lighting: "Precision micro-spotlight highlighting brushed metal grain",
         composition: "Tight 45° angled crop emphasizing premium hardware craftsmanship",

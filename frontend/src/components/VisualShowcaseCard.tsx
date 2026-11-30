@@ -7,7 +7,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clapperboard,
   Copy,
   Download,
   Edit3,
@@ -19,11 +18,12 @@ import {
   Play,
   Sparkles,
   Volume2,
-  Wand2,
 } from "lucide-react";
 import {
   CampaignBrief,
   CampaignVideoAsset,
+  CharacterAvatarId,
+  CharacterPosition,
   ColorSwatch,
   Platform,
   PosterTheme,
@@ -33,7 +33,7 @@ import {
   VisualCreative,
   VisualOption,
 } from "@/types/campaign";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { VideoStudioPlayer } from "@/components/VideoStudioPlayer";
 import { getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/productImagery";
 import { copyAdPosterToClipboard, downloadAdPoster } from "@/lib/adPosterRenderer";
@@ -57,6 +57,9 @@ interface VisualShowcaseCardProps {
       enableVoiceover?: boolean;
       voice?: string;
       voiceoverScript?: string;
+      enableCharacter?: boolean;
+      characterAvatar?: CharacterAvatarId;
+      characterPosition?: CharacterPosition;
     }
   ) => void;
 }
@@ -79,7 +82,6 @@ export function VisualShowcaseCard({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [selectedStyleIndex, setSelectedStyleIndex] = useState(0);
   const [previewAspect, setPreviewAspect] = useState<"4:5" | "1:1" | "16:9" | "9:16">("4:5");
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedPoster, setCopiedPoster] = useState(false);
   const [isExportingPoster, setIsExportingPoster] = useState(false);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
@@ -188,20 +190,29 @@ export function VisualShowcaseCard({
     setSelectedStyleIndex(0);
   };
 
-  const handleCopyLink = async () => {
-    if (!activeImageUrl) return;
-    const ok = await copyTextToClipboard(activeImageUrl);
-    if (ok) {
-      setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 2000);
-    }
-  };
-
-  const handleDownloadCleanImage = () => {
+  const handleDownloadCleanImage = async () => {
     if (!activeImageUrl) return;
     const cleanBrand = (brief.productName || "product").toLowerCase().replace(/[^a-z0-9]/g, "-");
     const styleTag = activeOption?.style || "creative";
     const filename = `${cleanBrand}-${styleTag}.jpg`;
+
+    try {
+      const resp = await fetch(activeImageUrl, { mode: "cors" });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+    } catch {
+      // Fallback to direct link below
+    }
 
     const a = document.createElement("a");
     a.href = activeImageUrl;
@@ -375,10 +386,12 @@ export function VisualShowcaseCard({
                   <button
                     key={item.label}
                     type="button"
-                    onClick={() => setPreviewAspect(item.val as any)}
+                    onClick={() =>
+                      setPreviewAspect(item.val as "4:5" | "1:1" | "16:9" | "9:16")
+                    }
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] font-medium transition",
-                      (previewAspect as string) === item.val
+                      previewAspect === item.val
                         ? "bg-neutral-900 text-white"
                         : "text-neutral-500 hover:bg-neutral-100"
                     )}
@@ -455,6 +468,13 @@ export function VisualShowcaseCard({
                   <img
                     src={activeImageUrl}
                     alt={activeOption?.label || activeCreative.title}
+                    onError={(e) => {
+                      const imgEl = e.currentTarget;
+                      const fallbackUrl = fallbackOptions[0]?.imageUrl;
+                      if (fallbackUrl && imgEl.src !== fallbackUrl) {
+                        imgEl.src = fallbackUrl;
+                      }
+                    }}
                     className="h-full w-full object-cover transition-transform duration-700 hover:scale-[1.01]"
                   />
 
@@ -504,12 +524,13 @@ export function VisualShowcaseCard({
 
                       {selectedPosterTheme === "swiss" && (
                         <>
+                          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
                           <div className="absolute inset-3 border border-white/25 rounded-lg pointer-events-none" />
-                          <div className="relative z-10 flex items-center justify-between border-b border-white/20 pb-2 pointer-events-auto">
-                            <span className="text-xs font-medium uppercase tracking-widest text-white">
+                          <div className="relative z-10 flex items-center justify-between border-b border-white/25 pb-2 pointer-events-auto">
+                            <span className="text-xs font-semibold uppercase tracking-widest text-white drop-shadow-sm">
                               {brief.productName}
                             </span>
-                            <span className="text-[11px] text-white/70">
+                            <span className="text-[11px] font-medium text-white/90 drop-shadow-sm">
                               {activeBadge}
                             </span>
                           </div>
@@ -542,8 +563,9 @@ export function VisualShowcaseCard({
 
                       {selectedPosterTheme === "luxury" && (
                         <>
+                          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
                           <div className="absolute inset-3 border border-[#D4AF37]/60 rounded-xl pointer-events-none" />
-                          <div className="relative z-10 flex flex-col items-center justify-center text-center pointer-events-auto">
+                          <div className="relative z-10 flex flex-col items-center justify-center text-center pointer-events-auto drop-shadow-sm">
                             <span className="text-[10px] uppercase tracking-[0.25em] text-[#D4AF37]">
                               Excellence
                             </span>

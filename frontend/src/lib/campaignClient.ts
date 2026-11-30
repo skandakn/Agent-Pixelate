@@ -13,6 +13,8 @@ import {
   CampaignAssets,
   CampaignBrief,
   CampaignVideoAsset,
+  CharacterAvatarId,
+  CharacterPosition,
   ColorSwatch,
   ContextHandoffPayload,
   MetaAdVariant,
@@ -399,8 +401,15 @@ function adaptBackendCampaignToAssets(
   }
 
   // Ensure every tab has crisp, aligned content even if only subset of platforms was chosen
+  const mergedSocialPosts: SocialPost[] = [...socialPosts];
+  for (const requiredPlatform of ["Instagram", "LinkedIn"] as const) {
+    if (!mergedSocialPosts.some((p) => p.platform === requiredPlatform)) {
+      const fbPost = fallback.socialPosts.find((p) => p.platform === requiredPlatform);
+      if (fbPost) mergedSocialPosts.push(fbPost);
+    }
+  }
   const finalSocialPosts =
-    socialPosts.length > 0 ? socialPosts : fallback.socialPosts;
+    mergedSocialPosts.length > 0 ? mergedSocialPosts : fallback.socialPosts;
   const finalMetaAds = metaAds.length > 0 ? metaAds : fallback.metaAds;
   const finalHashtags =
     collectedHashtags.size > 0
@@ -864,7 +873,12 @@ export function launchCampaignSession(
           if (eventTypeRaw === "asset_generated") {
             const payload = (parsed.payload || {}) as Record<string, unknown>;
             const rawAsset = (payload.asset || parsed.asset) as BackendVisualAsset | undefined;
-            if (rawAsset && rawAsset.asset_url) {
+            const isVideoAsset = Boolean(
+              rawAsset &&
+                (rawAsset.mime_type?.startsWith("video/") ||
+                  rawAsset.asset_url.toLowerCase().endsWith(".mp4"))
+            );
+            if (rawAsset && rawAsset.asset_url && !isVideoAsset) {
               const resolvedUrl = rawAsset.asset_url.startsWith("http")
                 ? rawAsset.asset_url
                 : `${apiBase}${rawAsset.asset_url.startsWith("/") ? "" : "/"}${rawAsset.asset_url}`;
@@ -1697,6 +1711,9 @@ export interface VideoCutOptions {
   enableVoiceover?: boolean;
   voice?: string;
   voiceoverScript?: string;
+  enableCharacter?: boolean;
+  characterAvatar?: CharacterAvatarId;
+  characterPosition?: CharacterPosition;
 }
 
 export async function requestCustomVideoCut(
@@ -1715,6 +1732,9 @@ export async function requestCustomVideoCut(
       enable_voiceover: options?.enableVoiceover ?? true,
       voice: options?.voice ?? "auto",
       voiceover_script: options?.voiceoverScript ?? null,
+      enable_character: options?.enableCharacter ?? true,
+      character_avatar: options?.characterAvatar ?? "maya",
+      character_position: options?.characterPosition ?? "pip_bottom_right",
     }),
   });
 

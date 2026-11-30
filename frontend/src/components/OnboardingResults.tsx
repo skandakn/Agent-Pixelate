@@ -11,12 +11,10 @@ export default function OnboardingResults({ answers }: OnboardingResultsProps) {
   const router = useRouter();
 
   const getRecommendations = () => {
-    const platforms = answers.platforms as string[];
-    const contentTypes = answers.content_type as string[];
-    const goal = answers.campaign_goal as string;
-    const tone = answers.brand_tone as string;
-    const visualStyle = answers.visual_style as string;
-    const timeline = answers.timeline as string;
+    const platforms = (answers.platforms as string[]) || [];
+    const contentTypes = (answers.content_type as string[]) || [];
+    const goal = (answers.campaign_goal as string) || 'launch';
+    const visualStyle = (answers.visual_style as string) || 'minimalist';
 
     const recommendations = {
       agents: [] as string[],
@@ -200,13 +198,13 @@ export default function OnboardingResults({ answers }: OnboardingResultsProps) {
               <div>
                 <p className="text-white/60 text-sm mb-1">Platforms</p>
                 <p className="text-2xl font-bold text-white">
-                  {(answers.platforms as string[]).length}
+                  {((answers.platforms as string[]) || []).length}
                 </p>
               </div>
               <div>
                 <p className="text-white/60 text-sm mb-1">Timeline</p>
                 <p className="text-xl font-bold text-white capitalize">
-                  {answers.timeline as string}
+                  {(answers.timeline as string) || 'standard'}
                 </p>
               </div>
             </div>
@@ -225,25 +223,25 @@ export default function OnboardingResults({ answers }: OnboardingResultsProps) {
             <div>
               <p className="text-white/60 text-sm mb-2">Goal</p>
               <p className="text-white font-semibold capitalize">
-                {answers.campaign_goal as string}
+                {(answers.campaign_goal as string) || 'launch'}
               </p>
             </div>
             <div>
               <p className="text-white/60 text-sm mb-2">Brand Tone</p>
               <p className="text-white font-semibold capitalize">
-                {answers.brand_tone as string}
+                {(answers.brand_tone as string) || 'minimalist'}
               </p>
             </div>
             <div>
               <p className="text-white/60 text-sm mb-2">Visual Style</p>
               <p className="text-white font-semibold capitalize">
-                {(answers.visual_style as string).replace('_', ' ')}
+                {((answers.visual_style as string) || 'minimalist').replace('_', ' ')}
               </p>
             </div>
             <div>
               <p className="text-white/60 text-sm mb-2">Platforms</p>
               <p className="text-white font-semibold">
-                {(answers.platforms as string[]).join(', ')}
+                {((answers.platforms as string[]) || []).join(', ')}
               </p>
             </div>
           </div>
@@ -260,7 +258,7 @@ export default function OnboardingResults({ answers }: OnboardingResultsProps) {
             onClick={() => {
               // Store answers in localStorage for campaign creation
               localStorage.setItem('campaignAnswers', JSON.stringify(answers));
-              router.push('/');
+              router.push('/?studio=1');
             }}
             className="px-8 py-4 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 text-white font-bold text-lg hover:shadow-2xl hover:shadow-cyan-400/50 transition-all"
           >

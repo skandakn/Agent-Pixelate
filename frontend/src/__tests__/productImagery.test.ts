@@ -39,6 +39,7 @@ describe("productImagery & Commercial Poster Engine", () => {
     expect(options[3].id).toContain("editorial");
     options.forEach((opt) => {
       expect(opt.imageUrl).toMatch(/^https?:\/\//);
+      expect(opt.imageUrl).not.toContain("photo-1544816155");
       expect(opt.label).toBeDefined();
       expect(opt.description).toBeDefined();
     });

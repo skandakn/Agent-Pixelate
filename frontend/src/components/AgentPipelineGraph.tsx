@@ -186,8 +186,8 @@ export function AgentPipelineGraph({
                     nodeState === "active"
                       ? "border-neutral-900 bg-neutral-900 text-white shadow-sm"
                       : nodeState === "completed"
-                        ? "border-emerald-200/80 bg-emerald-50/50 text-neutral-900"
-                        : "border-black/[0.06] bg-[#FBFBFD] text-neutral-500 hover:bg-neutral-100/70",
+                        ? "border-emerald-300 bg-emerald-50 text-neutral-900"
+                        : "border-black/[0.08] bg-[#FBFBFD] text-neutral-700 hover:bg-neutral-100/70",
                     isSelected && "ring-2 ring-neutral-400"
                   )}
                 >
@@ -197,20 +197,25 @@ export function AgentPipelineGraph({
                       nodeState === "active"
                         ? "bg-white/20 text-white"
                         : nodeState === "completed"
-                          ? "bg-emerald-500 text-white"
-                          : "bg-neutral-200/60 text-neutral-500"
+                          ? "bg-emerald-600 text-white"
+                          : "bg-neutral-200/80 text-neutral-700"
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" />
                   </div>
 
-                  <span className="text-xs font-semibold tracking-tight">
+                  <span
+                    className={cn(
+                      "text-xs font-semibold tracking-tight",
+                      nodeState === "active" ? "text-white" : "text-neutral-900"
+                    )}
+                  >
                     {node.label}
                   </span>
                   <span
                     className={cn(
                       "text-[10px]",
-                      nodeState === "active" ? "text-neutral-300" : "text-neutral-400"
+                      nodeState === "active" ? "text-neutral-200" : "text-neutral-600"
                     )}
                   >
                     {node.sublabel}

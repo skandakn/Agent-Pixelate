@@ -171,6 +171,19 @@ export default function OnboardingQuestionnaire({ onComplete }: OnboardingQuesti
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-black flex items-center justify-center p-4">
       <div className="max-w-3xl w-full">
+        {/* Top Back Link */}
+        <div className="mb-6 flex items-center justify-between">
+          <a
+            href="/?studio=1"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-medium text-white/80 hover:bg-white/20 hover:text-white transition"
+          >
+            ← Back to Studio
+          </a>
+          <span className="text-xs font-mono uppercase tracking-wider text-cyan-300/80">
+            Campaign Personalization
+          </span>
+        </div>
+
         {/* Progress Bar */}
         <div className="mb-8">
           <div className="flex justify-between items-center mb-2">
@@ -191,7 +204,7 @@ export default function OnboardingQuestionnaire({ onComplete }: OnboardingQuesti
 
         {/* Question Card */}
         <div className="relative overflow-hidden">
-          <AnimatePresence initial={false} custom={direction}>
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
             <motion.div
               key={currentStep}
               custom={direction}

@@ -93,19 +93,32 @@ export function getDimensions(aspectRatio: "4:5" | "1:1" | "9:16" | "16:9"): { w
   }
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  let objectUrl: string | null = null;
+  if (typeof fetch !== "undefined" && !src.startsWith("data:") && !src.startsWith("blob:")) {
+    try {
+      const resp = await fetch(src, { mode: "cors", cache: "no-store" });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        objectUrl = URL.createObjectURL(blob);
+      }
+    } catch {
+      // Fall through to CORS Image element
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      // Fallback: try loading without crossOrigin if CORS fails
-      const fallbackImg = new Image();
-      fallbackImg.onload = () => resolve(fallbackImg);
-      fallbackImg.onerror = (err) => reject(err);
-      fallbackImg.src = src;
+    img.onload = () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      resolve(img);
     };
-    img.src = src;
+    img.onerror = (err) => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      reject(err);
+    };
+    img.src = objectUrl || src;
   });
 }
 
@@ -523,13 +536,13 @@ export async function downloadAdPoster(config: AdPosterConfig, customFilename?: 
 export async function copyAdPosterToClipboard(config: AdPosterConfig): Promise<boolean> {
   try {
     const canvas = await renderAdPosterToCanvas(config);
-    return new Promise((resolve) => {
+    return await new Promise<boolean>((resolve) => {
       canvas.toBlob(async (blob) => {
         if (!blob) return resolve(false);
         try {
-          if (navigator.clipboard && (window as any).ClipboardItem) {
+          if (typeof navigator !== "undefined" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
             await navigator.clipboard.write([
-              new (window as any).ClipboardItem({ "image/png": blob }),
+              new ClipboardItem({ "image/png": blob }),
             ]);
             resolve(true);
           } else {

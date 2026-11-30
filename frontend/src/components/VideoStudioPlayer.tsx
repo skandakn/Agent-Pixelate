@@ -184,8 +184,10 @@ export function VideoStudioPlayer({
   const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>("16:9");
   const [shotStyle, setShotStyle] = useState<VideoShotStyle>("obsidian_cinema");
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
+  const [playerMode, setPlayerMode] = useState<"studio" | "mp4">("studio");
   const [isPlayingCanvas, setIsPlayingCanvas] = useState(true);
   const [isRecordingWebm, setIsRecordingWebm] = useState(false);
+  const [launchBannerNotice, setLaunchBannerNotice] = useState(false);
 
   // YouTube Player Shell State
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -213,78 +215,99 @@ export function VideoStudioPlayer({
   const durationMs = 8000;
 
   const defaultVoiceoverScript = useMemo(() => {
-    const brand = brief.productName.trim();
-    const firstSentence =
-      brief.productDescription.split(/[.!?]/)[0]?.trim() || `${brand} is here`;
-    const words = brief.productDescription.trim().split(/\s+/);
-    const shortDesc = words.slice(0, 14).join(" ").replace(/[.,!?]+$/, "");
-    const aud = brief.targetAudience.trim().slice(0, 48);
+    const brand = brief.productName.trim() || "Agent Pixelate";
+    const sentences = brief.productDescription
+      .split(/[.!?]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const lead = sentences[0] || `${brand} redefines the everyday`;
+    const detail = sentences[1] ? `${sentences[1]}. ` : "";
+    const audienceSegments = brief.targetAudience
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const aud = audienceSegments[0] || "modern creators";
     const tone = brief.brandTone.toLowerCase();
     const cta = tone.includes("lux") ? "Discover the collection" : "Shop the drop";
-    return `Introducing ${brand}. ${firstSentence}. ${shortDesc}. Built for ${aud}. Experience ${brand}. ${cta} today.`;
+    return `Introducing ${brand}. ${lead}. ${detail}Built for ${aud}. Experience ${brand} — ${cta} today.`;
   }, [brief]);
 
   const [voiceoverScript, setVoiceoverScript] = useState("");
   const effectiveScript = voiceoverScript.trim() || defaultVoiceoverScript;
 
   // Real Web Speech API Narration Player
-  const startSpeechNarration = useCallback(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (!enableVoiceover || isMuted) return;
+  const startSpeechNarration = useCallback(
+    (forceEnable = false) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        setIsAuditioning(false);
+        return;
+      }
+      if ((!enableVoiceover && !forceEnable) || isMuted) {
+        setIsAuditioning(false);
+        return;
+      }
 
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(effectiveScript);
-    const voices = window.speechSynthesis.getVoices();
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(effectiveScript);
+        const voices = window.speechSynthesis.getVoices();
 
-    if (
-      selectedVoice === "david" ||
-      (selectedVoice === "auto" &&
-        ["bold", "tech", "pulse", "athletic"].some((k) =>
-          brief.brandTone.toLowerCase().includes(k)
-        ))
-    ) {
-      const male = voices.find(
-        (v) =>
-          v.name.toLowerCase().includes("david") ||
-          v.name.toLowerCase().includes("male") ||
-          v.name.toLowerCase().includes("guy")
-      );
-      if (male) utter.voice = male;
-      utter.pitch = 0.95;
-    } else {
-      const female = voices.find(
-        (v) =>
-          v.name.toLowerCase().includes("zira") ||
-          v.name.toLowerCase().includes("female") ||
-          v.name.toLowerCase().includes("aria") ||
-          v.name.toLowerCase().includes("samantha")
-      );
-      if (female) utter.voice = female;
-      utter.pitch = 1.05;
-    }
+        if (
+          selectedVoice === "david" ||
+          (selectedVoice === "auto" &&
+            ["bold", "tech", "pulse", "athletic"].some((k) =>
+              brief.brandTone.toLowerCase().includes(k)
+            ))
+        ) {
+          const male = voices.find(
+            (v) =>
+              v.name.toLowerCase().includes("david") ||
+              v.name.toLowerCase().includes("male") ||
+              v.name.toLowerCase().includes("guy")
+          );
+          if (male) utter.voice = male;
+          utter.pitch = 0.95;
+        } else {
+          const female = voices.find(
+            (v) =>
+              v.name.toLowerCase().includes("zira") ||
+              v.name.toLowerCase().includes("female") ||
+              v.name.toLowerCase().includes("aria") ||
+              v.name.toLowerCase().includes("samantha")
+          );
+          if (female) utter.voice = female;
+          utter.pitch = 1.05;
+        }
 
-    utter.rate = playbackSpeed;
-    utter.volume = volume;
+        utter.rate = playbackSpeed;
+        utter.volume = volume;
 
-    utter.onend = () => setIsAuditioning(false);
-    utter.onerror = () => setIsAuditioning(false);
+        utter.onend = () => setIsAuditioning(false);
+        utter.onerror = () => setIsAuditioning(false);
 
-    window.speechSynthesis.speak(utter);
-  }, [effectiveScript, enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume, brief.brandTone]);
+        window.speechSynthesis.speak(utter);
+      } catch {
+        setIsAuditioning(false);
+      }
+    },
+    [effectiveScript, enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume, brief.brandTone]
+  );
 
   const stopSpeechNarration = useCallback(() => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      setIsAuditioning(false);
     }
+    setIsAuditioning(false);
   }, []);
 
   const handleAuditionVoiceover = useCallback(() => {
     if (isAuditioning) {
       stopSpeechNarration();
     } else {
+      setEnableVoiceover(true);
+      setIsMuted(false);
       setIsAuditioning(true);
-      startSpeechNarration();
+      startSpeechNarration(true);
     }
   }, [isAuditioning, startSpeechNarration, stopSpeechNarration]);
 
@@ -294,19 +317,29 @@ export function VideoStudioPlayer({
     };
   }, [stopSpeechNarration]);
 
-  // Canvas Refs
+  // Canvas & Video Refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const heroImageRef = useRef<HTMLImageElement | null>(null);
+  const lastUiTimeRef = useRef<number>(-1);
+  const seekOffsetMsRef = useRef<number>(0);
 
   useEffect(() => {
     const heroCreative = creatives[0];
     if (!heroCreative?.imageUrl) return;
+    let cancelled = false;
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.src = heroCreative.imageUrl;
     img.onload = () => {
-      heroImageRef.current = img;
+      if (!cancelled) heroImageRef.current = img;
+    };
+    img.onerror = () => {
+      // Skip setting tainted image if CORS fails
+    };
+    img.src = heroCreative.imageUrl;
+    return () => {
+      cancelled = true;
     };
   }, [creatives]);
 
@@ -318,8 +351,13 @@ export function VideoStudioPlayer({
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      const progress = (timestamp % durationMs) / durationMs;
-      setCurrentTimeSec(Math.round(progress * 8 * 10) / 10);
+      const effectiveTs = (timestamp * playbackSpeed + seekOffsetMsRef.current);
+      const progress = (effectiveTs % durationMs) / durationMs;
+      const roundedSec = Math.round(progress * 8 * 4) / 4;
+      if (roundedSec !== lastUiTimeRef.current) {
+        lastUiTimeRef.current = roundedSec;
+        setCurrentTimeSec(roundedSec);
+      }
       const width = canvas.width;
       const height = canvas.height;
 
@@ -423,24 +461,30 @@ export function VideoStudioPlayer({
         ctx.restore();
       }
 
-      // 5. YouTube Synchronized Subtitles (with yellow styling)
+      // 5. YouTube Synchronized Subtitles (top broadcast bar so PiP host avatar never overlaps)
       if (showCaptions && enableVoiceover) {
         ctx.save();
         const sentences = effectiveScript.split(/[.!?]/).filter((s) => s.trim());
-        const currentSentence =
+        const rawSentence =
           sentences[beatIndex % sentences.length]?.trim() || effectiveScript.slice(0, 60);
+        const currentSentence =
+          rawSentence.length > 68 ? `${rawSentence.slice(0, 65).trim()}…` : rawSentence;
 
-        const subY = height - pad - 60;
-        ctx.font = `600 ${Math.round(height * 0.03)}px 'Hanken Grotesk', sans-serif`;
+        const subY = Math.round(height * 0.14);
+        ctx.font = `600 ${Math.round(height * 0.028)}px 'Hanken Grotesk', sans-serif`;
         const metrics = ctx.measureText(currentSentence);
-        const subW = metrics.width + 36;
+        const subW = Math.min(width - pad * 2, metrics.width + 36);
         const subH = Math.round(height * 0.048);
 
         ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
         ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.roundRect((width - subW) / 2, subY, subW, subH, 6);
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect((width - subW) / 2, subY, subW, subH, 6);
+        } else {
+          ctx.rect((width - subW) / 2, subY, subW, subH);
+        }
         ctx.fill();
         ctx.stroke();
 
@@ -517,32 +561,62 @@ export function VideoStudioPlayer({
       enableVoiceover,
       isAuditioning,
       isPlayingCanvas,
+      playbackSpeed,
       selectedAvatar,
       characterPosition,
       showCaptions,
     ]
   );
 
+  const activeVideo = videos[activeVideoIndex] ?? videos[0];
+
   useEffect(() => {
+    if (playerMode === "mp4" && activeVideo) {
+      const vid = videoRef.current;
+      if (vid) {
+        vid.playbackRate = playbackSpeed;
+        vid.volume = volume;
+        vid.muted = isMuted;
+      }
+      return;
+    }
     if (isPlayingCanvas) {
       animFrameRef.current = requestAnimationFrame(drawFrame);
-      startSpeechNarration();
     } else {
-      stopSpeechNarration();
+      // Draw a static frame when paused so avatar / subtitle toggles update visibly
+      animFrameRef.current = requestAnimationFrame(drawFrame);
     }
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [drawFrame, isPlayingCanvas, startSpeechNarration, stopSpeechNarration]);
+  }, [drawFrame, isPlayingCanvas, playerMode, activeVideo, playbackSpeed, volume, isMuted]);
 
   const togglePlayback = () => {
-    setIsPlayingCanvas((prev) => !prev);
+    if (playerMode === "mp4" && videoRef.current) {
+      if (videoRef.current.paused) {
+        void videoRef.current.play();
+        setIsPlayingCanvas(true);
+      } else {
+        videoRef.current.pause();
+        setIsPlayingCanvas(false);
+      }
+      return;
+    }
+    setIsPlayingCanvas((prev) => {
+      if (prev) stopSpeechNarration();
+      return !prev;
+    });
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const pct = Math.max(0, Math.min(1, clickX / rect.width));
+    if (playerMode === "mp4" && videoRef.current && videoRef.current.duration) {
+      videoRef.current.currentTime = pct * videoRef.current.duration;
+    } else {
+      seekOffsetMsRef.current = pct * durationMs - performance.now() * playbackSpeed;
+    }
     setCurrentTimeSec(Math.round(pct * 8 * 10) / 10);
   };
 
@@ -579,10 +653,122 @@ export function VideoStudioPlayer({
     }
   };
 
-  const activeVideo = videos[activeVideoIndex] ?? videos[0];
+  const selectedRecipe = SHOT_RECIPES.find((r) => r.id === shotStyle) ?? SHOT_RECIPES[0];
 
   return (
     <div className="space-y-4 font-sans">
+      {/* 0. Studio Mode / Format / Shot Recipe Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#FBFBFD] px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {videos.length > 0 && (
+            <div className="mr-2 flex rounded-full bg-neutral-200/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => setPlayerMode("studio")}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition",
+                  playerMode === "studio"
+                    ? "bg-neutral-900 text-white shadow-sm"
+                    : "text-neutral-600 hover:text-neutral-900"
+                )}
+              >
+                Avatar Director Stage
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlayerMode("mp4")}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition",
+                  playerMode === "mp4"
+                    ? "bg-neutral-900 text-white shadow-sm"
+                    : "text-neutral-600 hover:text-neutral-900"
+                )}
+              >
+                MP4 Render ({videos.length})
+              </button>
+            </div>
+          )}
+
+          {/* Aspect Ratio Switch */}
+          <button
+            type="button"
+            onClick={() => setAspectRatio("16:9")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition",
+              aspectRatio === "16:9"
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-black/[0.08] bg-white text-neutral-600 hover:bg-neutral-50"
+            )}
+          >
+            <Monitor className="h-3 w-3" />
+            <span>16:9 YouTube</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAspectRatio("9:16")}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition",
+              aspectRatio === "9:16"
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-black/[0.08] bg-white text-neutral-600 hover:bg-neutral-50"
+            )}
+          >
+            <Smartphone className="h-3 w-3" />
+            <span>9:16 Shorts</span>
+          </button>
+        </div>
+
+        {/* Shot Recipe Picker */}
+        <div className="flex items-center gap-1.5">
+          <Tv className="h-3.5 w-3.5 text-neutral-400" />
+          <select
+            aria-label="Motion Shot Style"
+            value={shotStyle}
+            onChange={(e) => setShotStyle(e.target.value as VideoShotStyle)}
+            className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 outline-none hover:border-neutral-400"
+          >
+            {SHOT_RECIPES.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label} ({r.curve})
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Multiple Rendered MP4 Selector */}
+      {playerMode === "mp4" && videos.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {videos.map((v, idx) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setActiveVideoIndex(idx)}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition",
+                  idx === activeVideoIndex
+                    ? "bg-emerald-700 text-white"
+                    : "bg-white text-emerald-900 border border-emerald-200 hover:bg-emerald-100"
+                )}
+              >
+                Cut #{idx + 1} · {v.aspectRatio}
+              </button>
+            ))}
+          </div>
+          {activeVideo?.videoUrl && (
+            <a
+              href={activeVideo.videoUrl}
+              download={`${slugify(brief.productName)}-${activeVideo.aspectRatio}.mp4`}
+              className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-3 py-1 text-[11px] font-medium text-white hover:bg-black"
+            >
+              <Download className="h-3 w-3" />
+              <span>Download MP4</span>
+            </a>
+          )}
+        </div>
+      )}
+
       {/* 1. YouTube Video Studio Shell */}
       <div className="overflow-hidden rounded-xl border border-black/10 bg-[#0F0F12] text-white shadow-xl">
         {/* YouTube Top Bar Header */}
@@ -667,24 +853,25 @@ export function VideoStudioPlayer({
             </div>
 
             {/* Visit Advertiser Link */}
-            <a
-              href="#order"
-              onClick={(e) => {
-                e.preventDefault();
-                alert(`Redirecting to official ${brief.productName} promotional launch page.`);
+            <button
+              type="button"
+              onClick={() => {
+                setLaunchBannerNotice(true);
+                setTimeout(() => setLaunchBannerNotice(false), 2500);
               }}
               className="hidden sm:inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20 transition"
             >
-              <span>Visit Advertiser</span>
+              <span>{launchBannerNotice ? `Launch Page Ready ✓` : "Visit Advertiser"}</span>
               <ExternalLink className="h-3 w-3" />
-            </a>
+            </button>
           </div>
         </div>
 
         {/* Video Canvas Stage with YouTube Red Scrubber */}
         <div className="relative flex justify-center bg-black">
-          {activeVideo ? (
+          {playerMode === "mp4" && activeVideo ? (
             <video
+              ref={videoRef}
               key={activeVideo.videoUrl}
               src={activeVideo.videoUrl}
               controls
@@ -692,6 +879,12 @@ export function VideoStudioPlayer({
               autoPlay
               loop
               muted={isMuted}
+              onTimeUpdate={(e) => {
+                const el = e.currentTarget;
+                if (el.duration) {
+                  setCurrentTimeSec(Math.round((el.currentTime / el.duration) * 8 * 10) / 10);
+                }
+              }}
               className={cn(
                 "border border-white/10 bg-black",
                 activeVideo.aspectRatio === "9:16" ? "max-h-[460px] w-auto" : "aspect-video w-full"
@@ -713,7 +906,7 @@ export function VideoStudioPlayer({
               {/* Top-Right YouTube Watermark */}
               <div className="pointer-events-none absolute top-3 right-4 flex items-center gap-1.5 rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-white/80 backdrop-blur-sm">
                 <span className="h-2 w-2 rounded-full bg-red-600 animate-pulse" />
-                <span>4K 60FPS // YOUTUBE AD</span>
+                <span>{`${selectedRecipe.label.toUpperCase()} // YOUTUBE AD`}</span>
               </div>
             </div>
           )}
@@ -760,10 +953,17 @@ export function VideoStudioPlayer({
               {isPlayingCanvas ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
             </button>
 
-            {/* Replay 10s */}
+            {/* Replay from start */}
             <button
               type="button"
-              onClick={() => setCurrentTimeSec(0)}
+              onClick={() => {
+                if (playerMode === "mp4" && videoRef.current) {
+                  videoRef.current.currentTime = 0;
+                } else {
+                  seekOffsetMsRef.current = -performance.now() * playbackSpeed;
+                }
+                setCurrentTimeSec(0);
+              }}
               className="text-white/70 hover:text-white transition"
               title="Replay from start"
             >
@@ -958,10 +1158,10 @@ export function VideoStudioPlayer({
                     : "border-neutral-200 bg-white hover:bg-neutral-50"
                 )}
               >
-                <div className="flex items-center justify-between">
-                  <span className="truncate text-xs font-semibold text-[#1D1D1F]">{avatar.name}</span>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-semibold leading-tight text-[#1D1D1F]">{avatar.name}</span>
                   <span
-                    className="h-2 w-2 rounded-full"
+                    className="h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: avatar.themeColor }}
                   />
                 </div>
@@ -980,9 +1180,22 @@ export function VideoStudioPlayer({
               <span className="text-xs font-semibold text-[#1D1D1F]">
                 AI Narration Voiceover
               </span>
-              <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[9px] text-neutral-600">
-                Web Speech Synced
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !enableVoiceover;
+                  setEnableVoiceover(next);
+                  if (!next) stopSpeechNarration();
+                }}
+                className={cn(
+                  "rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition",
+                  enableVoiceover
+                    ? "bg-[#E6F7EB] text-[#059669]"
+                    : "bg-neutral-200 text-neutral-500"
+                )}
+              >
+                {enableVoiceover ? "VO: ON" : "VO: OFF"}
+              </button>
             </div>
 
             <div className="flex items-center gap-2">

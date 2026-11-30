@@ -2,11 +2,12 @@
 
 import React from "react";
 import { Loader2, RotateCcw, Sparkles } from "lucide-react";
-import { BrandTone, CampaignBrief, CampaignStatus } from "@/types/campaign";
+import { BrandTone, CampaignBrief, CampaignStatus, Platform } from "@/types/campaign";
 import { BLANK_CUSTOM_BRIEF, DEMO_PRESETS } from "@/data/presets";
 import { cn } from "@/lib/utils";
 
-const BRAND_TONES: BrandTone[] = ["Minimalist", "Bold", "Luxury"];
+const BRAND_TONES: BrandTone[] = ["Minimalist", "Bold", "Luxury", "Playful"];
+const AVAILABLE_PLATFORMS: Platform[] = ["Instagram", "LinkedIn", "Meta Ads"];
 
 interface CampaignBriefStudioProps {
   brief: CampaignBrief;
@@ -139,12 +140,33 @@ export function CampaignBriefStudio({
           />
         </div>
 
+        {/* Target Audience */}
+        <div>
+          <label
+            htmlFor="targetAudience"
+            className="block font-mono text-xs font-bold uppercase text-black"
+          >
+            Target Audience
+          </label>
+          <input
+            id="targetAudience"
+            type="text"
+            disabled={isRunning}
+            value={brief.targetAudience}
+            onChange={(e) =>
+              onChangeBrief({ ...brief, targetAudience: e.target.value })
+            }
+            placeholder="e.g. Founders, designers, eco-conscious athletes"
+            className="mt-1 w-full border-2 border-black bg-white px-3 py-2 font-mono text-xs text-black placeholder-black/40 shadow-[2px_2px_0px_#000000] outline-none transition focus:bg-[#E6F7EB] disabled:bg-gray-100"
+          />
+        </div>
+
         {/* Brand Tone Selector */}
         <div>
           <label className="block font-mono text-xs font-bold uppercase text-black">
             Brand Tone
           </label>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {BRAND_TONES.map((tone) => {
               const active = brief.brandTone === tone;
               return (
@@ -154,13 +176,48 @@ export function CampaignBriefStudio({
                   disabled={isRunning}
                   onClick={() => onChangeBrief({ ...brief, brandTone: tone })}
                   className={cn(
-                    "border border-black py-1.5 font-mono text-xs font-bold uppercase transition",
+                    "border border-black py-1.5 font-mono text-[11px] font-bold uppercase transition",
                     active
                       ? "bg-[#10B981] font-black text-black shadow-[1px_1px_0px_#000000]"
                       : "bg-white text-black hover:bg-gray-100"
                   )}
                 >
                   {tone}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Channels Selector */}
+        <div>
+          <label className="block font-mono text-xs font-bold uppercase text-black">
+            Distribution Channels
+          </label>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+            {AVAILABLE_PLATFORMS.map((platform) => {
+              const active = brief.platforms.includes(platform);
+              return (
+                <button
+                  key={platform}
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => {
+                    const next = active
+                      ? brief.platforms.filter((p) => p !== platform)
+                      : [...brief.platforms, platform];
+                    if (next.length > 0) {
+                      onChangeBrief({ ...brief, platforms: next });
+                    }
+                  }}
+                  className={cn(
+                    "border border-black py-1.5 font-mono text-[11px] font-bold transition",
+                    active
+                      ? "bg-black text-white shadow-[1px_1px_0px_#10B981]"
+                      : "bg-white text-black/70 hover:bg-gray-100"
+                  )}
+                >
+                  {platform}
                 </button>
               );
             })}

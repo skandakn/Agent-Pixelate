@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   SignInButton,
   SignUpButton,
@@ -114,6 +114,15 @@ function InteractiveThreeDGateView({
                     <span>Create Account</span>
                   </button>
                 </SignUpButton>
+                <button
+                  type="button"
+                  onClick={onEnterPreview}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
+                  <span>Explore Live Demo (Guest Mode)</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
               </>
             ) : (
               <button
@@ -136,6 +145,19 @@ export function ThreeDLandingGate() {
   const { clerkEnabled, configLoaded, geminiEnabled } = useRuntimeAuthConfig();
   const [guestEntered, setGuestEntered] = useState(false);
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("studio") === "1" || params.get("guest") === "1") {
+        setGuestEntered(true);
+      }
+    }
+  }, []);
+
+  if (guestEntered) {
+    return <CampaignWorkspace />;
+  }
+
   if (clerkEnabled) {
     return (
       <>
@@ -144,6 +166,7 @@ export function ThreeDLandingGate() {
             clerkEnabled={true}
             configLoaded={configLoaded}
             geminiEnabled={geminiEnabled}
+            onEnterPreview={() => setGuestEntered(true)}
           />
         </SignedOut>
         <SignedIn>
