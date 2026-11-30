@@ -3,10 +3,11 @@ services:
     name: agent-pixelate
     runtime: docker
     repo: https://github.com/skandakn/Agent-Pixelate
-    branch: main
+    branch: feat/orchestrator-infra
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: ENVIRONMENT
         value: production

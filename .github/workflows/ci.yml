@@ -137,3 +137,25 @@ jobs:
           ! grep -rE "sk_live_[0-9a-zA-Z]{24,}" frontend/ orchestrator/ agents/ shared/ || exit 1
           ! grep -rE "AIzaSy[0-9a-zA-Z_-]{33}" frontend/ orchestrator/ agents/ shared/ || exit 1
           echo "No hardcoded live credentials detected."
+
+  # ============================================================================
+  # 5. Render Deploy — trigger production redeploy after all checks pass
+  # ============================================================================
+  render-deploy:
+    name: Deploy to Render
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test, docker-build, security-audit]
+    if: github.ref == 'refs/heads/feat/orchestrator-infra' || github.ref == 'refs/heads/main'
+    timeout-minutes: 5
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        if: env.RENDER_DEPLOY_HOOK_URL != ''
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          echo "Triggering Render deployment..."
+          curl -s -X POST "$RENDER_DEPLOY_HOOK_URL" \
+            -H "Content-Type: application/json" \
+            --fail-with-body
+          echo "Render deploy triggered successfully."
