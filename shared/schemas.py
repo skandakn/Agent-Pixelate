@@ -59,6 +59,9 @@ class EventType(str, Enum):
     APPROVAL_GRANTED = "approval_granted"
     AGENT_REVISION = "agent_revision"
     CRITIC_REVIEW = "critic_review"
+    BAND_TELEMETRY = "band_telemetry"
+    LYZR_INTEL = "lyzr_intel"
+    AGENT37_SANDBOX = "agent37_sandbox"
     EXECUTION_TRACE = "execution_trace"
     POLICY_BLOCKED = "policy_blocked"
     AGENT_INVITED = "agent_invited"
@@ -285,6 +288,28 @@ class BandMemoryEntry(BaseModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class BandGovernanceReport(BaseModel):
+    """Cross-room aggregate BAND Control Plane governance, focus & safety metrics."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    total_campaigns: int = 0
+    active_rooms: int = 0
+    band_transport: Literal["band", "local_fallback"] = "local_fallback"
+    band_sdk_installed: bool = False
+    registered_remote_agents: int = 0
+    total_executions: int = 0
+    total_tool_calls: int = 0
+    total_agent_hops: int = 0
+    blocked_loops_total: int = 0
+    muted_agent_count: int = 0
+    avg_focus_savings_pct: float = 0.0
+    avg_critic_score: float = 0.0
+    cross_session_brand_memories: int = 0
+    audit_chain_heads: dict[str, str] = Field(default_factory=dict)
+    generated_at: datetime = Field(default_factory=utc_now)
+
+
 class CampaignResponse(BaseModel):
     """Complete aggregated campaign state persisted on disk and returned by GET."""
 
@@ -297,6 +322,8 @@ class CampaignResponse(BaseModel):
     request: CampaignRequest
     visual_output: VisualOutput | None = None
     copy_output: CopyOutput | None = None
+    lyzr_intel: dict[str, Any] | None = None
+    sponsor_telemetry: dict[str, Any] = Field(default_factory=dict)
     events: list[AgentEvent] = Field(default_factory=list)
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now)

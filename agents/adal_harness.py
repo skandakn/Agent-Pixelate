@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,10 +29,14 @@ from typing import Any, Callable, TypeVar
 import adalflow as adal
 from adalflow.components.memory.memory import ConversationMemory
 from adalflow.components.output_parsers import DataClassParser
+from adalflow.components.retriever import BM25Retriever
 from adalflow.core import Component, DataClass, Generator, ModelClient, ModelType
 from adalflow.core.func_tool import FunctionTool
 from adalflow.core.tool_manager import ToolManager
-from adalflow.core.types import GeneratorOutput
+from adalflow.core.types import Document, GeneratorOutput
+from adalflow.optim import Parameter
+from adalflow.optim.types import ParameterType
+from adalflow.tracing import custom_span, trace
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -293,6 +298,184 @@ class AdalSessionMemory:
         return "\n".join(lines)
 
 
+class AdalFlowTraceExporter:
+    """Captures AdalFlow execution spans & persists `<campaign_id>_adal_trace.json`."""
+
+    def __init__(self, campaign_id: str, trace_dir: Path | None = None) -> None:
+        self.campaign_id = campaign_id
+        self.trace_dir = trace_dir
+        self.spans: list[dict[str, Any]] = []
+        if self.trace_dir is not None:
+            self.trace_dir.mkdir(parents=True, exist_ok=True)
+            self._load_existing()
+
+    @property
+    def trace_file(self) -> Path | None:
+        if self.trace_dir is None:
+            return None
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "_", self.campaign_id)
+        return self.trace_dir / f"{safe_id}_adal_trace.json"
+
+    def _load_existing(self) -> None:
+        path = self.trace_file
+        if path is None or not path.exists():
+            return
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            spans = raw.get("spans", [])
+            if isinstance(spans, list):
+                self.spans = list(spans)
+        except Exception:
+            pass
+
+    def record_span(
+        self,
+        *,
+        name: str,
+        agent_handle: str,
+        component: str,
+        duration_ms: int,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        entry = {
+            "span_id": f"adal_span_{len(self.spans) + 1:03d}",
+            "name": name,
+            "agent_handle": agent_handle,
+            "component": component,
+            "duration_ms": max(1, int(duration_ms)),
+            "metadata": metadata or {},
+            "recorded_at": _utc_iso(),
+        }
+        self.spans.append(entry)
+        self._flush()
+        return entry
+
+    def _flush(self) -> None:
+        path = self.trace_file
+        if path is None:
+            return
+        payload = {
+            "campaign_id": self.campaign_id,
+            "framework": "AdaL / AdalFlow 1.1",
+            "span_count": len(self.spans),
+            "updated_at": _utc_iso(),
+            "spans": self.spans,
+        }
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+class AdalBrandRAGRetriever(Component):
+    """AdalFlow `BM25Retriever` RAG component scoping campaign & cross-session brand memories."""
+
+    def __init__(self, top_k: int = 5) -> None:
+        super().__init__()
+        self.top_k = max(1, top_k)
+
+    def retrieve(
+        self,
+        query: str,
+        memory_docs: list[dict[str, Any]],
+        *,
+        top_k: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Rank and return top-k memory records using AdalFlow `BM25Retriever`."""
+        valid_docs = [d for d in memory_docs if str(d.get("content") or d.get("text") or "").strip()]
+        if not valid_docs:
+            return []
+
+        k = min(top_k or self.top_k, len(valid_docs))
+        adal_docs = [
+            Document(
+                id=str(d.get("memory_id") or idx),
+                text=f"{d.get('key', '')}: {d.get('content') or d.get('text', '')}",
+                meta_data=dict(d),
+            )
+            for idx, d in enumerate(valid_docs)
+        ]
+        try:
+            retriever = BM25Retriever(
+                top_k=k,
+                documents=adal_docs,
+                document_map_func=lambda doc: doc.text,
+            )
+            output = retriever.call(input=query, top_k=k)
+            first = output[0] if isinstance(output, list) else output
+            results: list[dict[str, Any]] = []
+            for idx, score in zip(first.doc_indices, first.doc_scores):
+                if 0 <= idx < len(adal_docs):
+                    src = dict(valid_docs[idx])
+                    src["rag_score"] = round(float(score), 4)
+                    results.append(src)
+            return results or valid_docs[:k]
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("AdalBrandRAGRetriever fallback due to %s", exc)
+            return valid_docs[:k]
+
+    def format_context(self, retrieved: list[dict[str, Any]]) -> str:
+        if not retrieved:
+            return "No prior brand memories retrieved via AdalFlow RAG."
+        return "\n".join(
+            f"- [{item.get('key', 'memory')} | rag={item.get('rag_score', 0.0):.2f}] "
+            f"{str(item.get('content') or item.get('text', ''))[:260]}"
+            for item in retrieved
+        )
+
+
+class AdalCopyPromptOptimizer(Component):
+    """AdalFlow `Parameter`-backed prompt optimizer tuning directives from critic feedback."""
+
+    def __init__(self, base_directive: str = "") -> None:
+        super().__init__()
+        self.prompt_param: Parameter[str] = Parameter(
+            name="campaign_copy_directive",
+            data=base_directive
+            or "Lead with sensory concreteness, preserve 125-char Instagram folds, zero banned clichés.",
+            role_desc="Optimizable AdalFlow system instruction delta for campaign copy generation.",
+            param_type=ParameterType.PROMPT,
+        )
+        self.history: list[dict[str, Any]] = []
+
+    def optimize_from_feedback(
+        self,
+        *,
+        quality_score: int,
+        issues: list[str],
+        brand_tone: str = "",
+        lyzr_top_hook: str = "",
+    ) -> dict[str, Any]:
+        """Update `Parameter.data` using deterministic gradient-style text patches."""
+        patches: list[str] = []
+        joined = " ".join(issues).lower()
+        if "slop" in joined or "clich" in joined:
+            patches.append("Strictly eliminate abstract clichés and filler transitions.")
+        if "em-dash" in joined or "dash" in joined:
+            patches.append("Restrict em-dashes to <=2 per caption block.")
+        if "125" in joined or "fold" in joined:
+            patches.append("Keep opening Instagram hook strictly <=125 chars above the fold.")
+        if "cta" in joined:
+            patches.append("End with a direct 2-4 word action CTA.")
+        if lyzr_top_hook:
+            patches.append(f"Leverage Lyzr top-performing hook angle: '{lyzr_top_hook[:120]}'.")
+        if not patches:
+            patches.append(
+                f"Maintain high-craft {brand_tone or 'editorial'} voice (score={quality_score}/100)."
+            )
+
+        updated_text = " ".join(patches)
+        self.prompt_param.update_value(updated_text)
+        record = {
+            "iteration": len(self.history) + 1,
+            "quality_score": quality_score,
+            "issues_addressed": len(issues),
+            "optimized_directive": updated_text,
+            "updated_at": _utc_iso(),
+        }
+        self.history.append(record)
+        return record
+
+
 def resolve_adal_model_client(
     preferred_provider: str | None = None,
 ) -> tuple[ModelClient | None, dict[str, Any], str]:
@@ -468,7 +651,7 @@ class AdalAgentHarness(Component):
         session_memory: AdalSessionMemory | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Invoke a registered AdalFlow `FunctionTool` by name and log it in session memory."""
+        """Invoke a registered AdalFlow `FunctionTool` by name and log/trace it."""
         target: FunctionTool | None = None
         for tool in self.function_tools:
             if tool.definition.func_name == tool_name:
@@ -478,16 +661,28 @@ class AdalAgentHarness(Component):
             available = [t.definition.func_name for t in self.function_tools]
             raise KeyError(f"AdalFlow tool {tool_name!r} not registered. Available: {available}")
 
+        t0 = time.perf_counter()
         if asyncio.iscoroutinefunction(target.fn):
             result = await target.fn(**kwargs)
         else:
             result = await asyncio.to_thread(target.fn, **kwargs)
+        duration_ms = max(1, int((time.perf_counter() - t0) * 1000))
 
         if session_memory is not None:
             session_memory.record_tool_call(
                 tool_name=tool_name,
                 args={k: str(v)[:120] for k, v in kwargs.items()},
                 result_preview=str(result),
+            )
+            AdalFlowTraceExporter(
+                campaign_id=session_memory.campaign_id,
+                trace_dir=session_memory.session_dir,
+            ).record_span(
+                name=f"{self.name}.tool.{tool_name}",
+                agent_handle=self.agent_handle,
+                component="adalflow.FunctionTool",
+                duration_ms=duration_ms,
+                metadata={"tool": tool_name},
             )
         return result
 
@@ -501,17 +696,26 @@ class AdalAgentHarness(Component):
         fallback_builder: Callable[[], TModel],
         extra_schema_notes: str = "",
     ) -> tuple[TModel, str]:
-        """Run AdalFlow `Generator` with strict Pydantic v2 validation + resilient fallback.
+        """Run AdalFlow `Generator` inside an `adalflow.tracing.trace` span with fallback."""
+        t0 = time.perf_counter()
+        exporter = AdalFlowTraceExporter(
+            campaign_id=session_memory.campaign_id,
+            trace_dir=session_memory.session_dir,
+        )
+        tracing_enabled = os.getenv("ADAL_TRACING_ENABLED", "true").lower() in ("true", "1", "yes")
 
-        Returns `(validated_model, execution_mode)` where `execution_mode` is either
-        the live AdalFlow provider label (e.g. `openai:gpt-4o-mini` / `gemini:gemini-2.5-flash`)
-        or `adal_structured_fallback` when running offline or after an upstream error/quota hit.
-        """
         if self.generator is None or self.model_client is None:
             fallback = fallback_builder()
             session_memory.record_turn(
                 user_query=user_prompt,
                 assistant_response=fallback.model_dump_json(),
+            )
+            exporter.record_span(
+                name=f"{self.name}.generate_structured",
+                agent_handle=self.agent_handle,
+                component="AdalAgentHarness(offline_fallback)",
+                duration_ms=int((time.perf_counter() - t0) * 1000),
+                metadata={"schema": schema_cls.__name__, "mode": "adal_structured_fallback"},
             )
             return fallback, "adal_structured_fallback"
 
@@ -532,10 +736,20 @@ class AdalAgentHarness(Component):
         }
 
         try:
-            gen_output: GeneratorOutput = await asyncio.wait_for(
-                self.generator.acall(prompt_kwargs=prompt_kwargs),
-                timeout=self.timeout_s,
-            )
+            with trace(
+                workflow_name=f"agent-pixelate:{self.name}",
+                group_id=session_memory.campaign_id,
+                disabled=not tracing_enabled,
+            ):
+                with custom_span(
+                    name=f"{self.agent_handle}.generator_acall",
+                    data={"provider": self.provider_label, "schema": schema_cls.__name__},
+                    disabled=not tracing_enabled,
+                ):
+                    gen_output: GeneratorOutput = await asyncio.wait_for(
+                        self.generator.acall(prompt_kwargs=prompt_kwargs),
+                        timeout=self.timeout_s,
+                    )
             if gen_output.error:
                 raise RuntimeError(f"AdalFlow Generator error: {gen_output.error}")
 
@@ -546,6 +760,13 @@ class AdalAgentHarness(Component):
             session_memory.record_turn(
                 user_query=user_prompt,
                 assistant_response=validated.model_dump_json(),
+            )
+            exporter.record_span(
+                name=f"{self.name}.generate_structured",
+                agent_handle=self.agent_handle,
+                component="adalflow.Generator",
+                duration_ms=int((time.perf_counter() - t0) * 1000),
+                metadata={"schema": schema_cls.__name__, "provider": self.provider_label},
             )
             return validated, f"adalflow:{self.provider_label}"
         except Exception as exc:
@@ -560,11 +781,21 @@ class AdalAgentHarness(Component):
                 user_query=user_prompt,
                 assistant_response=fallback.model_dump_json(),
             )
+            exporter.record_span(
+                name=f"{self.name}.generate_structured",
+                agent_handle=self.agent_handle,
+                component="AdalAgentHarness(error_fallback)",
+                duration_ms=int((time.perf_counter() - t0) * 1000),
+                metadata={"schema": schema_cls.__name__, "error_type": type(exc).__name__},
+            )
             return fallback, f"adal_structured_fallback({type(exc).__name__})"
 
 
 __all__ = [
     "AdalAgentHarness",
+    "AdalBrandRAGRetriever",
+    "AdalCopyPromptOptimizer",
+    "AdalFlowTraceExporter",
     "AdalSessionMemory",
     "AdalSessionRecord",
     "GeminiGenAIModelClient",

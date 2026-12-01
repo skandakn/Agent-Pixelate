@@ -26,7 +26,15 @@ from uuid import uuid4
 
 import httpx
 
-from agents.copy_humanizer import clean_ai_slop
+from agents.adal_harness import (
+    AdalBrandRAGRetriever,
+    AdalCopyPromptOptimizer,
+    AdalFlowTraceExporter,
+)
+from agents.copy_humanizer import clean_ai_slop, score_human_copy
+from agents.lyzr_harness import LyzrMarketIntel, get_lyzr_analyst
+from agents.skill_loader import get_finch_skill_loader
+from orchestrator.agent37_client import get_agent37_client
 from orchestrator.band_client import BandAdapter
 from orchestrator.config import Settings
 from orchestrator.event_bus import AsyncEventBus
@@ -120,6 +128,11 @@ class CampaignCoordinator:
         self.store = store
         self.event_bus = event_bus
         self.band = band
+        self.lyzr_analyst = get_lyzr_analyst()
+        self.agent37 = get_agent37_client()
+        self.finch_loader = get_finch_skill_loader()
+        self.adal_rag = AdalBrandRAGRetriever(top_k=4)
+        self.adal_optimizer = AdalCopyPromptOptimizer()
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._http: httpx.AsyncClient | None = None
         self._video_semaphore = asyncio.Semaphore(2)
@@ -325,9 +338,26 @@ class CampaignCoordinator:
             execution,
             tool_name="load_finch_skill:brand_visual_direction",
             framework="Finch SKILL.md",
-            args_summary="skill='brand_visual_direction'",
-            result_summary="Loaded 5-hex palette, lighting physics & 3-aspect rules",
+            args_summary="skills=['brand_visual_direction','audience_persona_builder']",
+            result_summary="Loaded 5-hex palette, audience personas, lighting physics & 3-aspect rules",
             duration_ms=8,
+        )
+        for skill_name in ("brand_visual_direction", "audience_persona_builder"):
+            try:
+                self.finch_loader.record_invocation(
+                    skill_name, agent_handle=AgentHandle.VISUAL.value, campaign_id=campaign_id, duration_ms=4
+                )
+            except KeyError:
+                pass
+        AdalFlowTraceExporter(
+            campaign_id=campaign_id,
+            trace_dir=self.store.campaign_dir(campaign_id),
+        ).record_span(
+            name="orchestrator.visual_stage",
+            agent_handle=AgentHandle.VISUAL.value,
+            component="CampaignCoordinator",
+            duration_ms=8,
+            metadata={"focus_tokens": focus.focused_tokens_est, "context_savings_pct": focus.context_savings_pct},
         )
 
         try:
@@ -604,12 +634,57 @@ class CampaignCoordinator:
             execution,
             tool_name="load_finch_skill:ad_copy_conversion",
             framework="Finch SKILL.md",
-            args_summary="skills=['ad_copy_conversion','social_platform_formatter']",
-            result_summary="Loaded AIDA/PAS & channel rules",
+            args_summary="skills=['ad_copy_conversion','social_platform_formatter','anti_slop_humanizer','lyzr_market_intelligence']",
+            result_summary="Loaded AIDA/PAS, anti-slop filter & Lyzr intelligence rules",
             duration_ms=9,
         )
+        for skill_name in (
+            "ad_copy_conversion",
+            "social_platform_formatter",
+            "anti_slop_humanizer",
+            "lyzr_market_intelligence",
+        ):
+            try:
+                self.finch_loader.record_invocation(
+                    skill_name, agent_handle=AgentHandle.COPY.value, campaign_id=campaign_id, duration_ms=3
+                )
+            except KeyError:
+                pass
 
         try:
+            memories = await self.band.get_room_memories(campaign_id, room_id)
+            memory_ids = [m.memory_id for m in memories]
+
+            # AdaL BM25Retriever RAG: rank top relevant shared memories for @copy_pixelate
+            rag_hits = self.adal_rag.retrieve(
+                f"{campaign.request.brand_name} {campaign.request.target_audience} {campaign.request.campaign_goal}",
+                [
+                    {"memory_id": m.memory_id, "key": m.key, "content": m.content}
+                    for m in memories
+                ],
+            )
+            self.band.execution_tracker.record_tool(
+                execution,
+                tool_name="adal_bm25_rag_retrieve",
+                framework="AdaL / AdalFlow",
+                args_summary=f"corpus={len(memories)}, top_k=4",
+                result_summary=f"Retrieved {len(rag_hits)} high-signal memory slices",
+                duration_ms=6,
+            )
+
+            # Lyzr Pre-Launch Market Intelligence: score Creative IQ & competitor gaps
+            lyzr_intel = await self.analyze_lyzr_intel(campaign_id, campaign=campaign)
+            self.band.execution_tracker.record_tool(
+                execution,
+                tool_name="lyzr_market_intelligence",
+                framework="Lyzr Agent API v3",
+                args_summary=f"session={lyzr_intel.session_id}",
+                result_summary=(
+                    f"Creative IQ {lyzr_intel.performance_prediction.creative_iq_score:.0f}/100 "
+                    f"({lyzr_intel.performance_prediction.ctr_likelihood} CTR)"
+                ),
+                duration_ms=14,
+            )
             memories = await self.band.get_room_memories(campaign_id, room_id)
             memory_ids = [m.memory_id for m in memories]
 
@@ -770,6 +845,59 @@ class CampaignCoordinator:
 
         return (await self.store.get_campaign(campaign_id)) or updated or campaign
 
+    async def analyze_lyzr_intel(
+        self,
+        campaign_id: str,
+        *,
+        campaign: CampaignResponse | None = None,
+    ) -> LyzrMarketIntel:
+        """Run Lyzr v3 market intelligence, store in BAND Memory, and persist on campaign."""
+        target = campaign or await self.store.get_campaign(campaign_id)
+        if target is None:
+            raise KeyError(f"Campaign '{campaign_id}' not found")
+
+        brief_dict = target.request.model_dump(mode="json")
+        intel = await self.lyzr_analyst.analyse(campaign_id, brief_dict)
+        intel_dict = intel.model_dump(mode="json")
+
+        await self.store.set_lyzr_intel(campaign_id, intel_dict)
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "lyzr",
+            {
+                "creative_iq_score": intel.performance_prediction.creative_iq_score,
+                "ctr_likelihood": intel.performance_prediction.ctr_likelihood,
+                "best_variant_id": intel.best_variant_id,
+                "lyzr_api_used": intel.lyzr_api_used,
+                "sdk_installed": intel.lyzr_sdk_installed,
+            },
+        )
+        await self.band.store_memory(
+            campaign_id=campaign_id,
+            room_id=target.room_id,
+            author=AgentHandle.ORCHESTRATOR.value,
+            key="lyzr_market_intel",
+            content=intel.overall_recommendation,
+            metadata={
+                "creative_iq_score": intel.performance_prediction.creative_iq_score,
+                "ctr_likelihood": intel.performance_prediction.ctr_likelihood,
+                "best_variant_id": intel.best_variant_id,
+            },
+        )
+        await self.band.post_room_message(
+            campaign_id=campaign_id,
+            room_id=target.room_id,
+            sender=AgentHandle.ORCHESTRATOR.value,
+            event_type=EventType.LYZR_INTEL,
+            message=(
+                f"Lyzr Market Intelligence ready: Creative IQ **{intel.performance_prediction.creative_iq_score:.0f}/100** "
+                f"(`{intel.performance_prediction.ctr_likelihood}` CTR tier, top variant `{intel.best_variant_id}`)."
+            ),
+            payload={"lyzr_intel": intel_dict},
+            trigger_mentions=False,
+        )
+        return intel
+
     async def run_critic_audit(
         self,
         campaign_id: str,
@@ -821,8 +949,48 @@ class CampaignCoordinator:
             focus_token_estimate=focus.focused_tokens_est,
         )
 
+        try:
+            self.finch_loader.record_invocation(
+                "brand_qa_critic_governance",
+                agent_handle=AgentHandle.CRITIC.value,
+                campaign_id=campaign_id,
+                duration_ms=5,
+            )
+        except KeyError:
+            pass
+
         report = self.band.critic_engine.evaluate(campaign, memories)
         self.band.set_critic_report(campaign_id, report)
+
+        # Tune AdaL Optimizer parameter from humanizer + critic scorecard
+        human_issues: list[str] = []
+        human_score = report.overall_score
+        if campaign.copy_output and campaign.copy_output.platform_copies:
+            lead = campaign.copy_output.platform_copies[0]
+            human_score, human_issues = score_human_copy(
+                lead.body_copy, hook=lead.headline, cta=lead.call_to_action
+            )
+        opt_delta = self.adal_optimizer.optimize_from_feedback(
+            quality_score=human_score,
+            issues=human_issues,
+            brand_tone=campaign.request.brand_tone,
+            lyzr_top_hook=(
+                campaign.lyzr_intel.get("overall_recommendation", "")
+                if isinstance(campaign.lyzr_intel, dict)
+                else ""
+            ),
+        )
+        trace_exporter = AdalFlowTraceExporter(
+            campaign_id=campaign_id,
+            trace_dir=self.store.campaign_dir(campaign_id),
+        )
+        trace_exporter.record_span(
+            name="critic_qa.adal_optimize",
+            agent_handle=AgentHandle.CRITIC.value,
+            component="AdalCopyPromptOptimizer",
+            duration_ms=4,
+            metadata=opt_delta,
+        )
 
         self.band.execution_tracker.record_tool(
             execution,
@@ -835,7 +1003,7 @@ class CampaignCoordinator:
         self.band.execution_tracker.record_tool(
             execution,
             tool_name="brand_guardrail_verifier",
-            framework="BAND Policy Engine",
+            framework="BAND Policy Engine + Finch Skill",
             args_summary=f"memories={len(memories)}",
             result_summary=f"Score {report.overall_score}/100 ({report.grade})",
             duration_ms=11,
@@ -843,6 +1011,32 @@ class CampaignCoordinator:
         self.band.execution_tracker.finish_execution(execution, status="completed")
         self.band.set_participant_status(campaign_id, AgentHandle.CRITIC.value, "online")
         self.band.complete_delegation(campaign_id, AgentHandle.CRITIC.value)
+
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "band",
+            {
+                "focus_savings_pct": focus.context_savings_pct,
+                "executions": len(self.band.execution_tracker.list_executions(campaign_id)),
+                "critic_score": report.overall_score,
+                "critic_grade": report.grade,
+            },
+        )
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "adal",
+            {
+                "tracing_enabled": self.settings.adal_tracing_enabled,
+                "span_count": len(trace_exporter.spans),
+                "optimizer_iterations": len(self.adal_optimizer.history),
+                "rag_top_k": self.adal_rag.top_k,
+            },
+        )
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "finch",
+            self.finch_loader.get_telemetry_summary(campaign_id=campaign_id),
+        )
 
         await self.band.store_memory(
             campaign_id=campaign_id,
@@ -859,6 +1053,23 @@ class CampaignCoordinator:
             event_type=EventType.CRITIC_REVIEW,
             message=report.summary,
             payload={"critic_report": report.model_dump(mode="json"), "execution_id": execution.execution_id},
+            trigger_mentions=False,
+        )
+        await self.band.post_room_message(
+            campaign_id=campaign_id,
+            room_id=campaign.room_id,
+            sender=AgentHandle.ORCHESTRATOR.value,
+            event_type=EventType.BAND_TELEMETRY,
+            message=(
+                f"Synced 5-stack telemetry: BAND focus saved {focus.context_savings_pct}%, "
+                f"AdaL recorded {len(trace_exporter.spans)} trace span(s), "
+                f"Finch skills active ({self.finch_loader.get_telemetry_summary(campaign_id=campaign_id)['total_invocations']} runs)."
+            ),
+            payload={
+                "band": {"focus_savings_pct": focus.context_savings_pct, "critic_score": report.overall_score},
+                "adal": {"span_count": len(trace_exporter.spans)},
+                "finch": self.finch_loader.get_telemetry_summary(campaign_id=campaign_id),
+            },
             trigger_mentions=False,
         )
         return report
@@ -1851,6 +2062,11 @@ class CampaignCoordinator:
         assets = visual.assets if visual else []
         brand_slug = "".join(ch for ch in req.brand_name if ch.isalnum()) or "AgentPixelate"
 
+        rag_hits = self.adal_rag.retrieve(
+            f"{req.brand_name} {req.target_audience} {req.campaign_goal}",
+            [{"memory_id": m.memory_id, "key": m.key, "content": m.content} for m in memories],
+        )
+        rag_summary = self.adal_rag.format_context(rag_hits)
         memory_context = "\n\n".join(f"[{m.key} by {m.author}]\n{m.content}" for m in memories)
         gemini_copy = await self._gemini_generate_json(
             (
@@ -1866,6 +2082,7 @@ class CampaignCoordinator:
                 '"platform", "headline", "subheadline", "body_copy", "call_to_action", "hashtags" [array of 3-5 #tags]).\n\n'
                 f"Brand: {req.brand_name}\nProduct: {req.product_description}\n"
                 f"Target Audience: {req.target_audience}\nGoal: {req.campaign_goal}\nTone: {req.brand_tone}\n\n"
+                f"AdaL BM25 RAG Top Signals:\n{rag_summary}\n\n"
                 f"Shared Band Memories from @visual_pixelate:\n{memory_context}"
             )
         )
@@ -2186,6 +2403,44 @@ class CampaignCoordinator:
 
         vo_desc = f"with AI Voiceover ({voice}) and " if enable_voiceover and voice != "none" else "with "
         char_desc = f"with Host {character_avatar.capitalize()} " if enable_character else ""
+        try:
+            self.finch_loader.record_invocation(
+                "motion_gauntlet_audio",
+                agent_handle=AgentHandle.VISUAL.value,
+                campaign_id=campaign_id,
+                duration_ms=4,
+            )
+        except KeyError:
+            pass
+
+        a37_job = await self.agent37.run_campaign_render_job(
+            campaign_id,
+            f"ffmpeg render aspect={aspect_ratio} style={shot_style} voice={voice}",
+        )
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "agent37",
+            {
+                "last_job_id": a37_job.job_id,
+                "sandbox_id": a37_job.sandbox_id,
+                "runtime_enabled": self.agent37.runtime_enabled,
+                "volume_name": self.agent37.volume_name,
+                "exit_code": a37_job.exit_code,
+            },
+        )
+        await self.band.post_room_message(
+            campaign_id=campaign_id,
+            room_id=campaign.room_id,
+            sender=AgentHandle.ORCHESTRATOR.value,
+            event_type=EventType.AGENT37_SANDBOX,
+            message=(
+                f"Agent37 volume `{self.agent37.volume_name}` sandbox job `{a37_job.job_id}` ready "
+                f"({aspect_ratio}, `{shot_style}`)."
+            ),
+            payload=a37_job.model_dump(mode="json"),
+            trigger_mentions=False,
+        )
+
         await self.band.post_room_message(
             campaign_id=campaign_id,
             room_id=campaign.room_id,
@@ -2193,7 +2448,7 @@ class CampaignCoordinator:
             event_type=EventType.AGENT_THINKING,
             message=(
                 f"Rendering custom {aspect_ratio} MP4 cut using `{shot_style}` shot recipe "
-                f"{vo_desc}{char_desc}& YouTube-styled advertising chrome..."
+                f"{vo_desc}{char_desc}with studio caption & aspect overlay..."
             ),
             payload={
                 "aspect_ratio": aspect_ratio,

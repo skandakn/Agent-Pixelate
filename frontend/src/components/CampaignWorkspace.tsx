@@ -36,15 +36,22 @@ import {
 import {
   approveBandHandoff,
   buildDefaultBandRoomState,
+  buildSimulatedSponsorTelemetry,
   CampaignSessionController,
   downloadBandAuditLedger,
+  fetchAdalTraces,
+  fetchAgent37Status,
+  fetchBandGovernanceReport,
   fetchBandRoomSnapshot,
+  fetchFinchSkillsCatalog,
+  fetchLyzrMarketIntel,
   launchCampaignSession,
   patchBandGovernance,
   pinBandRoomMemory,
   promoteBandMemoryToBrand,
   requestCustomVideoCut,
   runBandCriticAudit,
+  runLyzrAnalyze,
   sendBandRoomMessage,
 } from "@/lib/campaignClient";
 import { exportCampaignJson, exportCampaignZip } from "@/lib/exportKit";
@@ -56,6 +63,7 @@ import { AgentPipelineGraph } from "@/components/AgentPipelineGraph";
 import { BandCollaborationRoom } from "@/components/BandCollaborationRoom";
 import { VisualShowcaseCard } from "@/components/VisualShowcaseCard";
 import { CopyDeckCard } from "@/components/CopyDeckCard";
+import { SponsorStackIntelPanel } from "@/components/SponsorStackIntelPanel";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -135,6 +143,17 @@ export function CampaignWorkspace() {
     setPartialAssets,
     finalAssets,
     setFinalAssets,
+    lyzrIntel,
+    setLyzrIntel,
+    bandGovernanceReport,
+    setBandGovernanceReport,
+    finchSkills,
+    finchTelemetry,
+    setFinchCatalog,
+    agent37Status,
+    setAgent37Status,
+    adalTraces,
+    setAdalTraces,
   } = useCampaignStore();
 
   const { hasOnboarded, preferences, applyPreferencesToBrief, clearPreferences } =
@@ -179,6 +198,7 @@ export function CampaignWorkspace() {
   const [isPinningMemory, setIsPinningMemory] = useState(false);
   const [isApprovingHandoff, setIsApprovingHandoff] = useState(false);
   const [isRunningCritic, setIsRunningCritic] = useState(false);
+  const [isAnalyzingLyzr, setIsAnalyzingLyzr] = useState(false);
 
   const controllerRef = useRef<CampaignSessionController | null>(null);
 
@@ -200,6 +220,65 @@ export function CampaignWorkspace() {
     },
     [isLiveBackend]
   );
+
+  // Sync live or demo 5-sponsor stack telemetry into centralized Zustand store
+  useEffect(() => {
+    if (!campaignId) return;
+    if (!isLiveBackend) {
+      const sim = buildSimulatedSponsorTelemetry(brief, campaignId);
+      setLyzrIntel(sim.lyzrIntel);
+      setBandGovernanceReport(sim.bandGovernance);
+      setFinchCatalog(sim.finchSkills, sim.finchTelemetry);
+      setAgent37Status(sim.agent37Status);
+      setAdalTraces(sim.adalTraces);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const [lyzr, gov, finch, a37, adal] = await Promise.all([
+        fetchLyzrMarketIntel(campaignId),
+        fetchBandGovernanceReport(),
+        fetchFinchSkillsCatalog(),
+        fetchAgent37Status(),
+        fetchAdalTraces(campaignId),
+      ]);
+      if (cancelled) return;
+      if (lyzr) setLyzrIntel(lyzr);
+      if (gov) setBandGovernanceReport(gov);
+      if (finch) setFinchCatalog(finch.skills, finch.telemetry);
+      if (a37) setAgent37Status(a37);
+      if (adal) setAdalTraces(adal);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    campaignId,
+    isLiveBackend,
+    status,
+    brief,
+    setLyzrIntel,
+    setBandGovernanceReport,
+    setFinchCatalog,
+    setAgent37Status,
+    setAdalTraces,
+  ]);
+
+  const handleRefreshLyzr = useCallback(async () => {
+    if (!campaignId) return;
+    setIsAnalyzingLyzr(true);
+    try {
+      if (isLiveBackend) {
+        const refreshed = await runLyzrAnalyze(campaignId);
+        if (refreshed) setLyzrIntel(refreshed);
+      } else {
+        setLyzrIntel(buildSimulatedSponsorTelemetry(brief, campaignId).lyzrIntel);
+      }
+    } finally {
+      setIsAnalyzingLyzr(false);
+    }
+  }, [campaignId, isLiveBackend, brief, setLyzrIntel]);
 
   // Refresh live BAND room snapshot when events arrive or campaign status transitions
   useEffect(() => {
@@ -940,6 +1019,7 @@ export function CampaignWorkspace() {
                         roomState={bandRoomState}
                         events={events}
                         status={status}
+                        governanceReport={bandGovernanceReport}
                         isLiveBackend={isLiveBackend}
                         isSendingMessage={isSendingBandMsg}
                         isPinningMemory={isPinningMemory}
@@ -990,6 +1070,19 @@ export function CampaignWorkspace() {
                     />
                   </div>
                 </section>
+
+                {/* Unified 5-Sponsor Platform Intelligence Showcase */}
+                <SponsorStackIntelPanel
+                  lyzrIntel={lyzrIntel}
+                  bandGovernance={bandGovernanceReport}
+                  finchSkills={finchSkills}
+                  finchTelemetry={finchTelemetry}
+                  agent37Status={agent37Status}
+                  adalTraces={adalTraces}
+                  isLiveBackend={isLiveBackend}
+                  isAnalyzingLyzr={isAnalyzingLyzr}
+                  onRefreshLyzr={handleRefreshLyzr}
+                />
               </div>
             </WorkspaceErrorBoundary>
           )}

@@ -41,3 +41,20 @@ def test_security_audit_api_endpoint(tmp_path):
         assert "masked_audit" in data
         # Ensure no plaintext secret leaked
         assert "super_secret_val_999" not in resp.text
+        assert "LYZR_API_KEY" in data["configured_secrets"]
+        assert "ADAL_API_KEY" in data["configured_secrets"]
+        assert "FINCH_API_KEY" in data["configured_secrets"]
+        assert "AGENT37_API_KEY" in data["configured_secrets"]
+
+
+def test_structured_logging_and_correlation_id_header(tmp_path):
+    settings = Settings(
+        app_name="Agent Pixelate Correlation Test",
+        campaign_data_dir=str(tmp_path),
+        structured_logging=True,
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        resp = client.get("/health", headers={"X-Correlation-ID": "corr_hidevs_test_42"})
+        assert resp.status_code == 200
+        assert resp.headers.get("X-Correlation-ID") == "corr_hidevs_test_42"

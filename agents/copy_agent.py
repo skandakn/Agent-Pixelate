@@ -28,7 +28,12 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from agents.adal_harness import AdalAgentHarness, AdalSessionMemory
+from agents.adal_harness import (
+    AdalAgentHarness,
+    AdalBrandRAGRetriever,
+    AdalCopyPromptOptimizer,
+    AdalSessionMemory,
+)
 from agents.contracts import (
     AdalCopyPlanDataClass,
     AgentEvent,
@@ -337,13 +342,44 @@ class CopyAgent:
             payload={"band_memory_refs": memory_refs, "harness": "adal_adalflow"},
         )
 
-        # 1. Dynamically load BOTH Finch skills (`ad_copy_conversion` + `social_platform_formatter`)
+        # 1. Dynamically load primary + anti-slop Finch skills and record invocation telemetry
         loaded_skills = self.skill_loader.load_many(self.SKILL_IDS)
         for skill in loaded_skills:
             session_memory.record_skill_load(skill.skill_id, skill.version, skill.provider)
+            self.skill_loader.record_invocation(
+                skill.skill_id,
+                agent_handle=AgentHandle.COPY.value,
+                campaign_id=cid,
+            )
+
+        extra_blocks: list[str] = []
+        for aux_id in ("anti_slop_humanizer", "audience_persona_builder", "lyzr_market_intelligence"):
+            try:
+                aux_skill = self.skill_loader.load(aux_id)
+                self.skill_loader.record_invocation(
+                    aux_skill.skill_id,
+                    agent_handle=AgentHandle.COPY.value,
+                    campaign_id=cid,
+                )
+                extra_blocks.append(aux_skill.render_prompt_block())
+            except KeyError:
+                pass
+
+        # Retrieve top visual & brand cues via AdalFlow BM25Retriever RAG
+        rag_retriever = AdalBrandRAGRetriever(top_k=4)
+        rag_context = rag_retriever.retrieve(
+            f"{req.brand_name} {req.target_audience} {req.campaign_goal}",
+            [
+                {"key": "visual_direction", "content": visual_out.creative_direction},
+                {"key": "visual_brief", "content": visual_out.visual_brief_markdown},
+                {"key": "typography", "content": visual_out.typography_direction},
+                {"key": "audience", "content": f"{req.target_audience} | {req.campaign_goal}"},
+            ],
+        )
+        session_memory.put_context("adal_rag_copy_context", rag_context)
 
         combined_skill_instructions = "\n\n".join(
-            s.render_prompt_block() for s in loaded_skills
+            [s.render_prompt_block() for s in loaded_skills] + extra_blocks
         )
 
         await _safe_emit(
@@ -425,6 +461,22 @@ class CopyAgent:
                     audited_dicts.append(fp.model_dump())
 
         validated_platform_copies = [PlatformCopy.model_validate(d) for d in audited_dicts]
+
+        # 5. Evaluate quality score & tune AdaL Prompt Optimizer Parameter for next pass
+        sample_block = validated_platform_copies[0] if validated_platform_copies else None
+        if sample_block is not None:
+            q_score, q_issues = score_human_copy(
+                sample_block.body_copy,
+                hook=sample_block.headline,
+                cta=sample_block.call_to_action,
+            )
+            optimizer = AdalCopyPromptOptimizer()
+            opt_record = optimizer.optimize_from_feedback(
+                quality_score=q_score,
+                issues=q_issues,
+                brand_tone=req.brand_tone,
+            )
+            session_memory.put_context("adal_prompt_optimization", opt_record)
 
         copy_output = CopyOutput(
             campaign_id=cid,

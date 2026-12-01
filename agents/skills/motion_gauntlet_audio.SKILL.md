@@ -1,7 +1,34 @@
 ---
 name: motion-gauntlet-audio
+version: "1.1.0"
+displayName: "Neural Voiceover, Dialogue Ducking & Critic Gauntlet"
 description: Directs neural cross-platform voiceover cadence, FFmpeg sidechain dialogue ducking, procedural Foley SFX, real-time audio-driven character lip-sync, and builder-vs-judge Critic Gauntlet gates (distilled from Vincentwei1021/anything2explainer, video-talkcraft, kajisho5/ffmpeg-skill, echris6/motion-video-kit, wyzowl/sfx-kit, and Leonxlnx/earshot).
-provider: finchtech.ai
+author: "Agent Pixelate Team"
+license: "MIT"
+category: "video-audio-production"
+provider: "finchtech.ai"
+compatibility:
+  - adal-agent-harness
+  - ffmpeg-renderer
+  - finch-agent-cli
+  - agent-pixelate
+triggers:
+  - voiceover_synthesis
+  - dialogue_ducking
+  - foley_sfx_mix
+  - video_critic_gauntlet
+inputs:
+  - campaign_script
+  - character_avatar
+  - shot_style
+outputs:
+  - voiceover_audio
+  - sidechain_ducked_mp4
+  - critic_gauntlet_report
+metadata:
+  access: public
+  pricing: free
+  schema_standard: "finch-skill-v1"
 ---
 
 # Motion Direction, Dialogue Ducking & Critic Gauntlet Skill

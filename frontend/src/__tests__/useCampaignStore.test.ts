@@ -71,4 +71,117 @@ describe("useCampaignStore (Zustand Global State)", () => {
       "NEXT-GEN CYBER ACOUSTICS"
     );
   });
+
+  it("manages 5-sponsor intelligence state (Lyzr, BAND, Finch, Agent37, AdaL) and resets cleanly", () => {
+    const {
+      setLyzrIntel,
+      setBandGovernanceReport,
+      setFinchCatalog,
+      setAgent37Status,
+      setAdalTraces,
+      resetSession,
+    } = useCampaignStore.getState();
+
+    setLyzrIntel({
+      sessionId: "sess_1",
+      campaignId: "camp_1",
+      brand: "NovaBrew",
+      product: "Cold Brew",
+      performancePrediction: {
+        creativeIqScore: 88,
+        ctrLikelihood: "high",
+        brandSafetyPass: true,
+        topRiskFactors: [],
+        topStrengthFactors: ["Strong CTA"],
+        lyzrModelUsed: "gpt-4o-mini",
+      },
+      competitorAnalysis: {
+        brandCategory: "Beverage",
+        dominantArchetypes: [],
+        marketOpportunitySummary: "Strong visual hook",
+      },
+      enhancedCopyVariants: [],
+      bestVariantId: "lyzr-v1",
+      overallRecommendation: "Lead with v1",
+      lyzrApiUsed: false,
+      lyzrSdkInstalled: true,
+      fallbackMode: true,
+      generatedAt: new Date().toISOString(),
+    });
+    setBandGovernanceReport({
+      totalCampaigns: 2,
+      activeRooms: 2,
+      bandTransport: "local_fallback",
+      bandSdkInstalled: false,
+      registeredRemoteAgents: 0,
+      totalExecutions: 6,
+      totalToolCalls: 12,
+      totalAgentHops: 4,
+      blockedLoopsTotal: 0,
+      mutedAgentCount: 0,
+      avgFocusSavingsPct: 41.2,
+      avgCriticScore: 94,
+      crossSessionBrandMemories: 2,
+      auditChainHeads: { camp_1: "hash_1" },
+    });
+    setFinchCatalog(
+      [
+        {
+          skillId: "brand_visual_direction",
+          name: "brand-visual-direction",
+          version: "1.0.0",
+          displayName: "Brand Visual Direction",
+          description: "5-hex palette",
+          category: "creative",
+          provider: "finchtech.ai",
+          triggers: ["visual"],
+        },
+      ],
+      {
+        provider: "finchtech.ai",
+        mcpUrl: "https://www.finchtech.ai/mcp",
+        apiKeyConfigured: false,
+        totalSkills: 9,
+        totalInvocations: 4,
+        countsBySkill: { brand_visual_direction: 2 },
+      }
+    );
+    setAgent37Status({
+      health: {
+        runtimeEnabled: true,
+        runtimeMode: "gvisor",
+        apiKeyConfigured: true,
+        apiBase: "https://api.agent37.com/v1",
+        sandboxUrl: "https://sandbox.agent37.app",
+        templateName: "agent37-base",
+        instanceName: "prod",
+        volumeName: "pixelate-campaign-assets",
+        persistentMountPath: "/data/campaigns",
+        activeSandboxes: ["sb_1"],
+        recentJobsCount: 1,
+      },
+      recentJobs: [],
+    });
+    setAdalTraces({
+      campaignId: "camp_1",
+      framework: "AdaL / AdalFlow 1.1",
+      tracingEnabled: true,
+      spanCount: 3,
+      spans: [],
+      loadedSkills: ["brand_visual_direction"],
+      optimizerIterations: 1,
+    });
+
+    const state = useCampaignStore.getState();
+    expect(state.lyzrIntel?.performancePrediction.creativeIqScore).toBe(88);
+    expect(state.bandGovernanceReport?.avgFocusSavingsPct).toBe(41.2);
+    expect(state.finchSkills).toHaveLength(1);
+    expect(state.agent37Status?.health.runtimeMode).toBe("gvisor");
+    expect(state.adalTraces?.spanCount).toBe(3);
+
+    resetSession();
+    expect(useCampaignStore.getState().lyzrIntel).toBeNull();
+    expect(useCampaignStore.getState().bandGovernanceReport).toBeNull();
+    expect(useCampaignStore.getState().adalTraces).toBeNull();
+  });
 });

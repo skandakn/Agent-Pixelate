@@ -350,3 +350,64 @@ def test_voiceover_synthesis_api_and_expanded_slop_critic(tmp_path: Path) -> Non
     report = BandCriticEngine().evaluate(sloppy_campaign, [])
     copy_check = next(c for c in report.checks if c.category == "copy_conversion")
     assert copy_check.passed is False
+
+
+def test_five_sponsor_apis_lyzr_agent37_finch_adal_and_band(tmp_path: Path) -> None:
+    """Verify live FastAPI endpoints exposing all 5 sponsor stacks after campaign creation."""
+    settings = Settings(
+        campaign_data_dir=str(tmp_path),
+        band_api_key=None,
+        agents_service_url=None,
+        enable_local_agent_fallback=True,
+    )
+    app = create_app(settings=settings)
+
+    with TestClient(app) as client:
+        # 1. /health reports all 5 sponsor blocks
+        health = client.get("/health").json()
+        assert {"band", "adal", "finch", "lyzr", "agent37"} <= set(health.keys())
+        assert health["finch"]["total_skills"] >= 9
+        assert "lyzr_sdk_installed" in health["lyzr"]
+        assert health["agent37"]["volume_name"] == "pixelate-campaign-assets"
+
+        # 2. Generate campaign & poll completion
+        cid = client.post("/api/campaigns/generate", json=_sample_request()).json()["campaign_id"]
+        for _ in range(50):
+            camp = client.get(f"/api/campaigns/{cid}").json()
+            if camp["status"] == CampaignStatus.COMPLETED.value:
+                break
+            time.sleep(0.1)
+        assert camp["status"] == CampaignStatus.COMPLETED.value
+        assert camp["lyzr_intel"] is not None
+
+        # 3. Lyzr GET & POST endpoints
+        lyzr_get = client.get(f"/api/campaigns/{cid}/lyzr/intel")
+        assert lyzr_get.status_code == 200
+        assert lyzr_get.json()["campaign_id"] == cid
+
+        lyzr_post = client.post(f"/api/campaigns/{cid}/lyzr/analyze")
+        assert lyzr_post.status_code == 200
+        assert len(lyzr_post.json()["enhanced_copy_variants"]) == 3
+
+        # 4. Finch Skills Catalog & Invocation Telemetry endpoint
+        finch_resp = client.get("/api/finch/skills")
+        assert finch_resp.status_code == 200
+        finch_data = finch_resp.json()
+        assert len(finch_data["skills"]) >= 9
+        assert finch_data["telemetry"]["total_invocations"] >= 1
+
+        # 5. AdaL Traces & Session Memory endpoint
+        adal_resp = client.get(f"/api/campaigns/{cid}/adal/traces")
+        assert adal_resp.status_code == 200
+        adal_data = adal_resp.json()
+        assert adal_data["span_count"] >= 1
+        assert len(adal_data["optimizer_history"]) >= 1
+
+        # 6. Agent37 Status & Logs endpoint + BAND Governance Report
+        a37_status = client.get("/api/agent37/status")
+        assert a37_status.status_code == 200
+        assert a37_status.json()["health"]["persistent_mount_path"] == "/data/campaigns"
+
+        gov_resp = client.get("/api/band/governance-report")
+        assert gov_resp.status_code == 200
+        assert gov_resp.json()["total_campaigns"] >= 1

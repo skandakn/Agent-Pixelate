@@ -54,6 +54,9 @@ class EventType(str, Enum):
     VISUAL_COMPLETED = "visual_completed"
     COPY_COMPLETED = "copy_completed"
     CAMPAIGN_COMPLETED = "campaign_completed"
+    BAND_TELEMETRY = "band_telemetry"
+    LYZR_INTEL = "lyzr_intel"
+    AGENT37_SANDBOX = "agent37_sandbox"
     AGENT_ERROR = "agent_error"
     HEARTBEAT = "heartbeat"
 
@@ -209,6 +212,8 @@ class CampaignResponse(BaseModel):
     request: CampaignRequest
     visual_output: VisualOutput | None = None
     copy_output: CopyOutput | None = None
+    lyzr_intel: dict[str, Any] | None = None
+    sponsor_telemetry: dict[str, Any] = Field(default_factory=dict)
     events: list[AgentEvent] = Field(default_factory=list)
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now)

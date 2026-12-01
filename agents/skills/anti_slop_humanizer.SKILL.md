@@ -1,7 +1,33 @@
 ---
 name: anti-slop-humanizer
+version: "1.1.0"
+displayName: "Anti-Slop Humanizer & Direct-Response Filter"
 description: Eliminates 26+ AI writing giveaways, enforces scored hook formulas, validates 125-char Instagram above-the-fold hooks, and computes a 0-100 humanizer quality score (distilled from blader/humanizer, coreyhaines31/marketingskills, pbakaus/impeccable, and Jakeschincariol platform skills).
-provider: finchtech.ai
+author: "Agent Pixelate Team"
+license: "MIT"
+category: "marketing-copy-quality"
+provider: "finchtech.ai"
+compatibility:
+  - adal-agent-harness
+  - adalflow
+  - finch-agent-cli
+  - agent-pixelate
+triggers:
+  - copy_humanization
+  - anti_slop_filter
+  - hook_formula_validation
+inputs:
+  - draft_copy
+  - hook_line
+  - cta_label
+outputs:
+  - cleaned_copy
+  - human_quality_score
+  - detected_slop_phrases
+metadata:
+  access: public
+  pricing: free
+  schema_standard: "finch-skill-v1"
 ---
 
 # Anti-Slop Humanizer & Direct-Response Copy Skill

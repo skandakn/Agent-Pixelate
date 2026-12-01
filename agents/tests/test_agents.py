@@ -237,3 +237,77 @@ def test_starred_repo_skills_and_copy_humanizer_clean_slop() -> None:
     )
     assert slop_score <= 40
     assert len(slop_issues) >= 3
+
+
+def test_adal_rag_optimizer_tracing_and_all_nine_finch_skills(tmp_path: Path) -> None:
+    """Verify AdaL BM25Retriever RAG, PromptOptimizer, Tracing & all 9 Finch SKILL.md modules."""
+    from agents.adal_harness import (
+        AdalBrandRAGRetriever,
+        AdalCopyPromptOptimizer,
+        AdalFlowTraceExporter,
+    )
+
+    loader = FinchSkillLoader()
+    ids = loader.list_skill_ids()
+    expected_ids = {
+        "brand_visual_direction",
+        "ad_copy_conversion",
+        "social_platform_formatter",
+        "anti_slop_humanizer",
+        "motion_video_direction",
+        "motion_gauntlet_audio",
+        "audience_persona_builder",
+        "lyzr_market_intelligence",
+        "brand_qa_critic_governance",
+    }
+    assert expected_ids <= set(ids)
+
+    for skill_id in expected_ids:
+        sk = loader.load(skill_id)
+        assert sk.provider == "finchtech.ai"
+        assert sk.version
+
+    # Verify trigger-based skill discovery & invocation telemetry
+    matched = loader.match_by_trigger("competitor_gap")
+    assert any(s.skill_id == "lyzr_market_intelligence" for s in matched)
+
+    inv = loader.record_invocation("audience_persona_builder", campaign_id="camp_trace_test", duration_ms=11)
+    assert inv.skill_id == "audience_persona_builder"
+    telemetry = loader.get_telemetry_summary(campaign_id="camp_trace_test")
+    assert telemetry["total_skills"] >= 9
+    assert telemetry["total_invocations"] >= 1
+
+    # Verify AdalFlow BM25Retriever RAG
+    rag = AdalBrandRAGRetriever(top_k=2)
+    docs = [
+        {"memory_id": "m1", "key": "brand_guardrail", "content": "Titanium cold-brew can with cyan lightning accent"},
+        {"memory_id": "m2", "key": "cta_requirement", "content": "End with Shop Launch Drop action CTA"},
+        {"memory_id": "m3", "key": "palette", "content": "Deep obsidian background #09090B"},
+    ]
+    hits = rag.retrieve("titanium cyan accent launch drop", docs)
+    assert len(hits) == 2
+    formatted = rag.format_context(hits)
+    assert "rag=" in formatted
+
+    # Verify AdalFlow Parameter Prompt Optimizer & TraceExporter
+    optimizer = AdalCopyPromptOptimizer()
+    record = optimizer.optimize_from_feedback(
+        quality_score=74,
+        issues=["cliche phrase", "hook over 125 chars"],
+        brand_tone="Bold",
+        lyzr_top_hook="Pure titanium clarity in 60 seconds.",
+    )
+    assert record["iteration"] == 1
+    assert "125" in optimizer.prompt_param.data
+    assert "Pure titanium" in optimizer.prompt_param.data
+
+    exporter = AdalFlowTraceExporter(campaign_id="camp_trace_test", trace_dir=tmp_path)
+    span = exporter.record_span(
+        name="test.rag_and_optimize",
+        agent_handle="@copy_pixelate",
+        component="AdalBrandRAGRetriever",
+        duration_ms=9,
+        metadata={"hits": len(hits)},
+    )
+    assert span["span_id"] == "adal_span_001"
+    assert exporter.trace_file is not None and exporter.trace_file.is_file()

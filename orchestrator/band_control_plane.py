@@ -40,6 +40,7 @@ from shared.schemas import (
     BandCriticCheck,
     BandCriticReport,
     BandFocusWindow,
+    BandGovernanceReport,
     BandLoopGuardState,
     BandMemoryEntry,
     BandPolicyAuthority,
@@ -761,12 +762,95 @@ def build_agent_directory(
     ]
 
 
+class BandGovernanceReporter:
+    """Computes cross-room BAND Control Plane governance, focus & safety analytics."""
+
+    @staticmethod
+    def build_report(
+        *,
+        campaigns: list[CampaignResponse],
+        memories_by_campaign: dict[str, list[BandMemoryEntry]],
+        active_rooms_count: int,
+        transport: Literal["band", "local_fallback"],
+        sdk_installed: bool,
+        registered_remote_agents: int,
+        execution_tracker: BandExecutionTracker,
+        focus_projector: BandFocusProjector,
+        loop_guard: BandLoopGuard,
+        policy_engine: BandPolicyEngine,
+        critic_reports: dict[str, BandCriticReport],
+        brand_vault: BandBrandMemoryVault,
+        audit_ledger: BandAuditLedger,
+    ) -> BandGovernanceReport:
+        """Aggregate live metrics across all BAND rooms, focus windows & brand vaults."""
+        total_executions = 0
+        total_tool_calls = 0
+        total_hops = 0
+        blocked_loops = 0
+        muted_count = 0
+        savings_samples: list[float] = []
+        critic_scores: list[int] = []
+        audit_heads: dict[str, str] = {}
+
+        brand_names = {c.request.brand_name for c in campaigns if c.request.brand_name}
+        cross_session_count = sum(
+            len(brand_vault.list_brand_memories(brand)) for brand in brand_names
+        )
+
+        for camp in campaigns:
+            cid = camp.campaign_id
+            executions = execution_tracker.list_executions(cid)
+            total_executions += len(executions)
+            total_tool_calls += sum(len(ex.tool_calls) for ex in executions)
+
+            guard_state = loop_guard.get_state(cid)
+            total_hops += guard_state.current_hops
+            blocked_loops += guard_state.blocked_loops
+
+            muted_count += sum(1 for pol in policy_engine.get_policies(cid) if pol.muted)
+
+            mems = memories_by_campaign.get(cid, [])
+            focus_windows = focus_projector.project_all(camp, mems)
+            for fw in focus_windows:
+                if fw.total_room_events > 0:
+                    savings_samples.append(fw.context_savings_pct)
+
+            critic = critic_reports.get(cid)
+            if critic is not None:
+                critic_scores.append(critic.overall_score)
+
+            chain = audit_ledger.build_chain(camp, executions)
+            if chain:
+                audit_heads[cid] = chain[-1].entry_hash
+
+        avg_savings = round(sum(savings_samples) / len(savings_samples), 1) if savings_samples else 0.0
+        avg_critic = round(sum(critic_scores) / len(critic_scores), 1) if critic_scores else 0.0
+
+        return BandGovernanceReport(
+            total_campaigns=len(campaigns),
+            active_rooms=max(active_rooms_count, len(campaigns)),
+            band_transport=transport,
+            band_sdk_installed=sdk_installed,
+            registered_remote_agents=registered_remote_agents,
+            total_executions=total_executions,
+            total_tool_calls=total_tool_calls,
+            total_agent_hops=total_hops,
+            blocked_loops_total=blocked_loops,
+            muted_agent_count=muted_count,
+            avg_focus_savings_pct=avg_savings,
+            avg_critic_score=avg_critic,
+            cross_session_brand_memories=cross_session_count,
+            audit_chain_heads=audit_heads,
+        )
+
+
 __all__ = [
     "BandAuditLedger",
     "BandBrandMemoryVault",
     "BandCriticEngine",
     "BandExecutionTracker",
     "BandFocusProjector",
+    "BandGovernanceReporter",
     "BandLoopGuard",
     "BandPolicyEngine",
     "build_agent_directory",

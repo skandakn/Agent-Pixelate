@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import {
   AgentEvent,
+  BandGovernanceReport,
   BandRoomState,
   CampaignStatus,
 } from "@/types/campaign";
@@ -36,6 +37,7 @@ interface BandCollaborationRoomProps {
   roomState: BandRoomState;
   events: AgentEvent[];
   status: CampaignStatus;
+  governanceReport?: BandGovernanceReport | null;
   isLiveBackend: boolean;
   isSendingMessage: boolean;
   isPinningMemory: boolean;
@@ -119,6 +121,7 @@ export function BandCollaborationRoom({
   roomState,
   events,
   status,
+  governanceReport = null,
   isLiveBackend,
   isSendingMessage,
   isPinningMemory,
@@ -810,6 +813,42 @@ export function BandCollaborationRoom({
       {/* TAB 4: BAND Control Plane (Brand QA Scorecard, Loop Guard, Dual-Scope Governance & Audit) */}
       {activeTab === "control" && (
         <div className="space-y-5 bg-[#FBFBFD] p-6">
+          {governanceReport && (
+            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 shadow-sm sm:grid-cols-4">
+              <div>
+                <div className="text-[10px] font-medium uppercase tracking-wide text-[#86868B]">
+                  Cross-Room Active
+                </div>
+                <div className="mt-0.5 text-base font-semibold text-[#1D1D1F]">
+                  {governanceReport.activeRooms} Rooms
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-medium uppercase tracking-wide text-[#86868B]">
+                  Focus Context Saved
+                </div>
+                <div className="mt-0.5 text-base font-semibold text-[#0071E3]">
+                  {governanceReport.avgFocusSavingsPct}% avg
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-medium uppercase tracking-wide text-[#86868B]">
+                  Mesh Executions
+                </div>
+                <div className="mt-0.5 text-base font-semibold text-[#1D1D1F]">
+                  {governanceReport.totalExecutions} ({governanceReport.totalToolCalls} tools)
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-medium uppercase tracking-wide text-[#86868B]">
+                  Brand Vault Rules
+                </div>
+                <div className="mt-0.5 text-base font-semibold text-[#1D6F31]">
+                  {governanceReport.crossSessionBrandMemories} persisted
+                </div>
+              </div>
+            </div>
+          )}
           {/* Top Row: Brand QA Critic Scorecard + Loop-Prevention Circuit Breaker */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             {/* @critic_pixelate Brand QA Scorecard */}

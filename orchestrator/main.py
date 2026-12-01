@@ -13,6 +13,7 @@ Exposes:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import mimetypes
 import os
@@ -26,6 +27,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from agents.adal_harness import AdalFlowTraceExporter
+from agents.lyzr_harness import LyzrMarketIntel
+from orchestrator.agent37_client import Agent37HealthReport, Agent37LogEntry
 from orchestrator.band_client import BandAdapter
 from orchestrator.config import Settings, get_settings
 from orchestrator.event_bus import AsyncEventBus
@@ -44,6 +48,7 @@ from shared.schemas import (
     BandCriticReport,
     BandFocusWindow,
     BandGovernancePatch,
+    BandGovernanceReport,
     BandMemoryEntry,
     BandMemoryInput,
     BandMessageInput,
@@ -85,8 +90,9 @@ class VoiceoverSynthesisRequest(BaseModel):
 logger = logging.getLogger("agent_pixelate.orchestrator")
 
 
-def _configure_logging(level: str) -> None:
-    if os.getenv("STRUCTURED_LOGGING", "false").lower() in ("true", "1", "yes"):
+def _configure_logging(level: str, *, structured: bool = False) -> None:
+    env_flag = os.getenv("STRUCTURED_LOGGING", "false").lower() in ("true", "1", "yes")
+    if structured or env_flag:
         setup_structured_logging(level)
     else:
         logging.basicConfig(
@@ -98,7 +104,7 @@ def _configure_logging(level: str) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Factory that builds a configured FastAPI application instance."""
     cfg = settings or get_settings()
-    _configure_logging(cfg.log_level)
+    _configure_logging(cfg.log_level, structured=cfg.structured_logging)
 
     data_dir = cfg.resolve_data_dir()
     store = CampaignStore(base_dir=data_dir)
@@ -173,15 +179,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, Any]:
-        """Service health, Band integration status, and Agent37 runtime diagnostics."""
+        """Service health, 5-sponsor stack diagnostics, and runtime telemetry."""
+        agent37_report = await coordinator.agent37.health_report()
+        lyzr_health = await coordinator.lyzr_analyst.health_check()
+        finch_summary = coordinator.finch_loader.get_telemetry_summary()
         return {
             "status": "ok",
             "service": cfg.app_name,
             "version": cfg.app_version,
-            "image_api": "gemini-nano-banana-2.1",  # Track deployed image gen API version
+            "image_api": "gemini-nano-banana-2.1",
             "environment": cfg.environment,
             "storage_dir": str(store.base_dir),
             "band": band.status_summary(),
+            "adal": {
+                "tracing_enabled": cfg.adal_tracing_enabled,
+                "llm_provider": cfg.adal_llm_provider,
+                "api_key_configured": bool(cfg.adal_api_key),
+                "rag_top_k": coordinator.adal_rag.top_k,
+            },
+            "finch": finch_summary,
+            "lyzr": lyzr_health,
+            "agent37": agent37_report.model_dump(mode="json"),
             "agents_service_configured": bool(cfg.agents_service_url),
             "gemini_configured": bool(cfg.gemini_api_key),
             "clerk_configured": bool(os.environ.get("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")),
@@ -486,6 +504,113 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
             ) from exc
+
+    @app.get(
+        "/api/band/governance-report",
+        response_model=BandGovernanceReport,
+        tags=["band-control-plane"],
+    )
+    async def get_band_governance_report() -> BandGovernanceReport:
+        """Return cross-room BAND Governance, Focus Savings & Loop Guard report."""
+        return await band.build_governance_report()
+
+    @app.get(
+        "/api/finch/skills",
+        tags=["finch"],
+    )
+    async def get_finch_skills_catalog() -> dict[str, Any]:
+        """List progressive-disclosure Finch (`finchtech.ai`) SKILL.md catalog & invocations."""
+        return {
+            "skills": coordinator.finch_loader.list_catalog(),
+            "telemetry": coordinator.finch_loader.get_telemetry_summary(),
+        }
+
+    @app.get(
+        "/api/agent37/status",
+        tags=["agent37"],
+    )
+    async def get_agent37_status() -> dict[str, Any]:
+        """Inspect Agent37 (`agent37.com`) Cloud Sandbox runtime health & recent volume jobs."""
+        report: Agent37HealthReport = await coordinator.agent37.health_report()
+        jobs = [j.model_dump(mode="json") for j in coordinator.agent37.list_jobs()]
+        return {
+            "health": report.model_dump(mode="json"),
+            "recent_jobs": jobs,
+        }
+
+    @app.get(
+        "/api/agent37/sandboxes/{sandbox_id}/logs",
+        response_model=list[Agent37LogEntry],
+        tags=["agent37"],
+    )
+    async def get_agent37_sandbox_logs(
+        sandbox_id: str,
+        lines: int = Query(default=100, ge=1, le=500),
+    ) -> list[Agent37LogEntry]:
+        """Fetch execution logs for a provisioned Agent37 sandbox instance."""
+        return await coordinator.agent37.get_logs(sandbox_id, lines=lines)
+
+    @app.get(
+        "/api/campaigns/{campaign_id}/lyzr/intel",
+        response_model=LyzrMarketIntel,
+        tags=["lyzr"],
+    )
+    async def get_campaign_lyzr_intel(campaign_id: str) -> LyzrMarketIntel:
+        """Return persisted Lyzr Market Intelligence (or compute on demand if missing)."""
+        campaign = await store.get_campaign(campaign_id)
+        if campaign is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Campaign '{campaign_id}' not found.",
+            )
+        if isinstance(campaign.lyzr_intel, dict):
+            return LyzrMarketIntel.model_validate(campaign.lyzr_intel)
+        return await coordinator.analyze_lyzr_intel(campaign_id, campaign=campaign)
+
+    @app.post(
+        "/api/campaigns/{campaign_id}/lyzr/analyze",
+        response_model=LyzrMarketIntel,
+        tags=["lyzr"],
+    )
+    async def analyze_campaign_with_lyzr(campaign_id: str) -> LyzrMarketIntel:
+        """Trigger a fresh Lyzr v3 Creative IQ, Competitor Gap & Copy Variant analysis."""
+        try:
+            return await coordinator.analyze_lyzr_intel(campaign_id)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+            ) from exc
+
+    @app.get(
+        "/api/campaigns/{campaign_id}/adal/traces",
+        tags=["adal"],
+    )
+    async def get_campaign_adal_traces(campaign_id: str) -> dict[str, Any]:
+        """Inspect AdaL / AdalFlow execution spans, RAG context & optimizer telemetry."""
+        campaign = await store.get_campaign(campaign_id)
+        if campaign is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Campaign '{campaign_id}' not found.",
+            )
+        camp_dir = store.campaign_dir(campaign_id)
+        trace_exporter = AdalFlowTraceExporter(campaign_id=campaign_id, trace_dir=camp_dir)
+        session_file = camp_dir / f"{campaign_id}_adal_session.json"
+        session_summary: dict[str, Any] = {}
+        if session_file.exists():
+            try:
+                session_summary = json.loads(session_file.read_text(encoding="utf-8"))
+            except Exception:
+                session_summary = {}
+        return {
+            "campaign_id": campaign_id,
+            "framework": "AdaL / AdalFlow 1.1",
+            "tracing_enabled": cfg.adal_tracing_enabled,
+            "span_count": len(trace_exporter.spans),
+            "spans": trace_exporter.spans,
+            "session": session_summary,
+            "optimizer_history": coordinator.adal_optimizer.history[-10:],
+        }
 
     @app.get(
         "/api/campaigns/{campaign_id}/assets/{filename}",

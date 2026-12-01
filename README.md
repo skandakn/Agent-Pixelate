@@ -10,7 +10,7 @@ Powered by the **BAND Multi-Agent Protocol**, **Google Gemini**, **Next.js 14**,
 
 [![Live Demo](https://img.shields.io/badge/🌐_Live_Website-agent--pixelate.onrender.com-00E599?style=for-the-badge&logo=render&logoColor=black)](https://agent-pixelate.onrender.com)
 [![CI/CD](https://img.shields.io/github/actions/workflow/status/skandakn/Agent-Pixelate/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI%2FCD)](https://github.com/skandakn/Agent-Pixelate/actions)
-[![Tests](https://img.shields.io/badge/Tests-37%2F37%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
+[![Tests](https://img.shields.io/badge/Tests-75%2F75%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js%2014.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20Python%203.11-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -68,9 +68,17 @@ Agents converse, share structured memory state, delegate tasks via `@mentions`, 
 
 ---
 
-## 🏛️ Architecture & BAND Protocol
+## 🏛️ 5-Sponsor Architecture & BAND Control Plane
 
-Agent Pixelate implements the **BAND Protocol** (`band.ai`) for structured multi-agent coordination. Each campaign execution creates an isolated, task-scoped room where agents share a synchronized memory mesh.
+Built for the **Marketing — Create & Copy** multi-agent track, Agent Pixelate coordinates **5 sponsor platforms** end-to-end across orchestration, agent reasoning, skills, market intelligence, and sandboxed persistence:
+
+| Sponsor Stack | Role in Agent Pixelate | Core Modules & Endpoints |
+| :--- | :--- | :--- |
+| **BAND (`band.ai`)** | Multi-agent room routing (`@mention`), Human `/me` vs Agent dual-scope policy, Per-Agent Focus isolation, Loop Guard circuit breaker, Cross-Session Brand Memory & SHA-256 audit chain. | [`orchestrator/band_client.py`](orchestrator/band_client.py), [`orchestrator/band_control_plane.py`](orchestrator/band_control_plane.py), `/api/band/governance-report` |
+| **AdaL (`adalagent.ai`)** | `adalflow.Component` agents, `Generator` + `DataClassParser`, `BM25Retriever` brand RAG, `Parameter`-backed prompt optimizer & span tracing. | [`agents/adal_harness.py`](agents/adal_harness.py), [`agents/contracts.py`](agents/contracts.py), `/api/campaigns/{id}/adal/traces` |
+| **Finch (`finchtech.ai`)** | 9 standardized progressive-disclosure `*.SKILL.md` domain modules dynamically exposed to AdaL `FunctionTool`s with trigger routing & invocation telemetry. | [`agents/skill_loader.py`](agents/skill_loader.py), [`agents/skills/`](agents/skills), `/api/finch/skills` |
+| **Lyzr (`lyzr.ai`)** | Pre-launch market intelligence powered by `lyzr-python-sdk` & Studio v3 Inference (`/v3/inference/chat/`) scoring Creative IQ, CTR likelihood, competitor gaps & top copy lift variants. | [`agents/lyzr_harness.py`](agents/lyzr_harness.py), `/api/campaigns/{id}/lyzr/intel`, `/api/campaigns/{id}/lyzr/analyze` |
+| **Agent37 (`agent37.com`)** | Dual-plane cloud sandbox client (`api.agent37.com/v1` Bearer + `*.agent37.app` `X-Agent37-Key`) mounting persistent `/data/campaigns` storage and routing isolated FFmpeg renders. | [`orchestrator/agent37_client.py`](orchestrator/agent37_client.py), [`agent37.yaml`](agent37.yaml), `/api/agent37/status` |
 
 ```mermaid
 sequenceDiagram
@@ -78,22 +86,25 @@ sequenceDiagram
     actor User as Creative Director
     participant Orch as @orchestrator_pixelate
     participant Room as BAND Shared Memory Room
-    participant Visual as @visual_pixelate
-    participant Copy as @copy_pixelate
+    participant Visual as @visual_pixelate (AdaL + Finch)
+    participant Lyzr as Lyzr Studio v3 Analyst
+    participant Copy as @copy_pixelate (AdaL RAG + Finch)
+    participant A37 as Agent37 Sandbox Volume
     participant Critic as @critic_pixelate
 
     User->>Orch: Submit Campaign Brief (POST /api/campaigns/generate)
-    Orch->>Room: Initialize task-scoped Room & seed `campaign_brief`
-    Orch->>Visual: @mention handoff with brief memory key
-    Note over Visual: Synthesizes 5-token palette, lighting physics & 3 aspect images
+    Orch->>Room: Initialize task-scoped Room & hydrate Cross-Session Brand Memory
+    Orch->>Visual: @mention handoff + Per-Agent Focus window
+    Visual->>Visual: Load Finch skills + AdaL Generator -> 5-hex palette & 3-aspect images
     Visual->>Room: Pin `visual_brief` & asset URLs to Shared Memory
     Visual->>Copy: Structured Context Handoff via @mention @copy_pixelate
-    Note over Copy: Hydrates visual cues, palette tokens & brand tone
-    Copy->>Copy: Synthesizes Instagram, LinkedIn & Meta Ads copy
-    Copy->>Room: Pin `campaign_copy` to Shared Memory
-    Copy->>Critic: Auto-trigger Brand QA & WCAG contrast audit
-    Critic->>Room: Stamp Merkle-verified compliance report
-    Orch->>User: Real-time WebSocket stream & Final Assets (.ZIP, .MP4, .JSON)
+    Orch->>Lyzr: Predict Creative IQ, Competitor Gaps & Ranked Copy Variants
+    Lyzr-->>Room: Emit `lyzr_intel` memory & telemetry event
+    Copy->>Copy: AdaL BM25 RAG retrieval + Anti-Slop Humanizer + Finch formatters
+    Orch->>A37: Execute isolated H.264 MP4 render + Neural TTS voiceover
+    Copy->>Critic: Auto-trigger Brand QA, WCAG contrast & AdaL Optimizer pass
+    Critic->>Room: Stamp SHA-256 Audit Chain + Emit 5-Stack `band_telemetry`
+    Orch->>User: Stream WebSocket events & Sponsor Stack Intelligence UI
 ```
 
 ### Specialized Agents Roster
@@ -216,27 +227,29 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 The codebase is fortified with comprehensive automated test suites across both backend and frontend:
 
-### Backend Tests (17/17 Passing)
+### Backend Tests (30/30 Passing)
 ```bash
 # Run complete pytest suite from repository root
-uv run pytest
+python -m pytest orchestrator/tests agents/tests -v --tb=short
 ```
-- `test_orchestrator.py`: Strict schema validation, end-to-end fallback pipeline, static asset serving, and REST endpoints.
-- `test_band_collaboration.py`: BAND control plane, focus windows, critic audits, and cross-session memory federation.
-- `test_security_and_logging.py`: Credential masking, SecretManager provider fallback, and audit logging.
-- `test_video_renderer.py`: Kinetic video generation, procedural character animation, audio waveforms, and MP4 export.
-- `test_agents.py`: AdaL/AdalFlow multi-agent harness, Finch skill execution, and structured memory parsing.
+- `test_orchestrator.py`: Strict schema validation, end-to-end fallback pipeline, neural TTS voiceover, 5-sponsor REST APIs (`/health`, `/api/finch/skills`, `/api/agent37/status`, `/api/campaigns/{id}/lyzr/intel`, `/api/campaigns/{id}/adal/traces`).
+- `test_band_collaboration.py`: BAND control plane, focus windows, critic audits, `/api/band/governance-report`, and cross-session memory federation.
+- `test_agent37_client.py`: Agent37 `/v1/instances` Control-Plane + `X-Agent37-Key` Instance-Plane job execution and volume logs.
+- `test_security_and_logging.py`: Credential masking, SecretManager provider fallback, `X-Correlation-ID` structured JSON logging, and security audit API.
+- `test_video_renderer.py`: Kinetic video generation, procedural character animation, `edge-tts` voiceover, and FFmpeg sidechain-ducked MP4 export.
+- `test_agents.py` & `test_lyzr_harness.py`: AdaL `BM25Retriever` RAG, `Parameter` prompt optimizer, `adalflow.tracing`, all 9 Finch `*.SKILL.md` modules, and Lyzr Studio v3 inference.
 
-### Frontend Tests (19/19 Passing)
+### Frontend Tests (45/45 Passing)
 ```bash
 cd frontend
 npm run test
 ```
 - `adPosterRenderer.test.ts`: Theme geometry, dimensions, and styling rules.
 - `productImagery.test.ts`: Category detection, photo matching, and metadata generation.
-- `campaignClient.test.ts`: REST/WebSocket client adapters, fallback normalizers, and asset hydration.
+- `campaignClient.test.ts`: REST/WebSocket client adapters, normalizers, and 5-sponsor telemetry simulation.
 - `characterAnimation.test.ts`: Procedural canvas character animation, lip sync, and audio visualizer.
-- `useCampaignStore.test.ts`: Zustand store state transitions, event accumulation, and parameter updates.
+- `useCampaignStore.test.ts`: Zustand store state transitions, 5-sponsor telemetry state, and parameter updates.
+- `SponsorStackIntelPanel.test.tsx` & `VideoStudioPlayer.test.tsx`: Interactive 5-sponsor telemetry UI tabs and neural TTS studio player controls.
 
 ### Production Static Build
 ```bash
@@ -249,9 +262,9 @@ npm run build
 
 ## 🔒 Security & Best Practices
 
-- **Zero Hardcoded Secrets**: All keys (`GEMINI_API_KEY`, `BAND_API_KEY`, `CLERK_SECRET_KEY`) are dynamically resolved from environment variables or secure secret vaults.
-- **Automated Credential Masking**: Sensitive tokens are sanitized in all structured JSON logs.
-- **Defensive Array Handling**: Frontend interfaces implement defensive type boundaries and error boundaries to prevent rendering exceptions.
+- **Zero Hardcoded Secrets**: All keys (`GEMINI_API_KEY`, `BAND_API_KEY`, `AGENT37_API_KEY`, `LYZR_API_KEY`, `ADAL_API_KEY`, `FINCH_API_KEY`, `CLERK_SECRET_KEY`) are dynamically resolved from environment variables or secure secret vaults via `SecretManager`.
+- **Automated Credential Masking**: Sensitive tokens are sanitized in all structured JSON logs (`X-Correlation-ID` middleware) and reported masked via `/api/security/audit`.
+- **Defensive Error Boundaries**: Next.js `error.tsx` route boundaries protect `/` and `/onboarding`, paired with `WorkspaceErrorBoundary` inside `CampaignWorkspace`.
 - **CORS & WebSocket Guardrails**: Strict origin validation and keep-alive ping/pong frames on all streaming channels.
 
 ---

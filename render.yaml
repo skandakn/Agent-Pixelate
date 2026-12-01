@@ -13,6 +13,10 @@ services:
         value: production
       - key: LOG_LEVEL
         value: INFO
+      - key: STRUCTURED_LOGGING
+        value: "true"
+      - key: ADAL_TRACING_ENABLED
+        value: "true"
       - key: ORCHESTRATOR_HOST
         value: "0.0.0.0"
       - key: CAMPAIGN_DATA_DIR
@@ -38,6 +42,16 @@ services:
       - key: BAND_VISUAL_AGENT_KEY
         sync: false
       - key: BAND_COPY_AGENT_KEY
+        sync: false
+      - key: AGENT37_API_KEY
+        sync: false
+      - key: ADAL_API_KEY
+        sync: false
+      - key: FINCH_API_KEY
+        sync: false
+      - key: LYZR_API_KEY
+        sync: false
+      - key: LYZR_AGENT_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false

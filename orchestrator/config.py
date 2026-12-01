@@ -58,8 +58,28 @@ class Settings(BaseSettings):
 
     # Sponsor / Model Provider keys (forwarded/checked in diagnostics)
     agent37_api_key: str | None = Field(default=None)
+    agent37_api_base: str = Field(default="https://api.agent37.com/v1")
+    agent37_sandbox_url: str = Field(default="https://sandbox.agent37.app")
+    agent37_template_name: str = Field(default="agent37-base")
+    agent37_instance_name: str = Field(default="agent-pixelate-orchestrator-prod")
+    agent37_volume_name: str = Field(default="pixelate-campaign-assets")
+    agent37_runtime_enabled: bool = Field(default=False)
+
     adal_api_key: str | None = Field(default=None)
+    adal_llm_provider: str = Field(default="auto")
+    adal_tracing_enabled: bool = Field(default=True)
+
     finch_api_key: str | None = Field(default=None)
+    finch_mcp_url: str = Field(default="https://www.finchtech.ai/mcp")
+
+    lyzr_api_key: str | None = Field(default=None)
+    lyzr_agent_api_key: str | None = Field(default=None)
+    lyzr_api_base: str = Field(default="https://agent-prod.studio.lyzr.ai/v3")
+    lyzr_agent_id: str = Field(default="campaign-analyst")
+    lyzr_environment_id: str = Field(default="pixelate-prod")
+    lyzr_model_id: str = Field(default="gpt-4o-mini")
+
+    structured_logging: bool = Field(default=False)
     openai_api_key: str | None = Field(default=None)
     gemini_api_key: str | None = Field(default=None)
     gemini_text_model: str = Field(default="gemini-2.5-flash")
@@ -77,6 +97,15 @@ class Settings(BaseSettings):
     @property
     def band_enabled(self) -> bool:
         return bool(self.band_api_key and self.band_api_key.strip())
+
+    @property
+    def lyzr_enabled(self) -> bool:
+        key = self.lyzr_api_key or self.lyzr_agent_api_key
+        return bool(key and key.strip())
+
+    @property
+    def agent37_enabled(self) -> bool:
+        return bool(self.agent37_api_key and self.agent37_api_key.strip() and self.agent37_runtime_enabled)
 
     def resolve_data_dir(self) -> Path:
         """Resolve writable campaign storage path.

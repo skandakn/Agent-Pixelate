@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from agents.adal_harness import AdalAgentHarness, AdalSessionMemory
+from agents.adal_harness import AdalAgentHarness, AdalBrandRAGRetriever, AdalSessionMemory
 from agents.contracts import (
     AdalVisualPlanDataClass,
     AgentEvent,
@@ -211,6 +211,7 @@ class VisualAgent:
     """`@visual_pixelate` — Creative Director & Visual Asset Generator powered by AdaL + Finch."""
 
     SKILL_ID = "brand_visual_direction"
+    EXTRA_SKILL_IDS = ["audience_persona_builder"]
 
     def __init__(
         self,
@@ -221,6 +222,7 @@ class VisualAgent:
     ) -> None:
         self.skill_loader = skill_loader or FinchSkillLoader()
         self.image_service = image_service or ImageGenerationService()
+        self.rag_retriever = AdalBrandRAGRetriever(top_k=4)
         self.harness = AdalAgentHarness(
             name="VisualPixelateAgent",
             agent_handle=AgentHandle.VISUAL.value,
@@ -276,9 +278,40 @@ class VisualAgent:
             payload={"brand_name": req.brand_name, "harness": "adal_adalflow"},
         )
 
-        # 1. Dynamically load Finch `brand_visual_direction.SKILL.md`
+        # 1. Dynamically load Finch `brand_visual_direction.SKILL.md` + record telemetry
         skill = self.skill_loader.load(self.SKILL_ID)
         session_memory.record_skill_load(skill.skill_id, skill.version, skill.provider)
+        self.skill_loader.record_invocation(
+            skill.skill_id,
+            agent_handle=AgentHandle.VISUAL.value,
+            campaign_id=cid,
+        )
+        # Enrich creative framing with Finch `audience_persona_builder` and `motion_video_direction`
+        aux_skills: list[str] = []
+        for aux_id in ("audience_persona_builder", "motion_video_direction"):
+            try:
+                aux = self.skill_loader.load(aux_id)
+                self.skill_loader.record_invocation(
+                    aux.skill_id,
+                    agent_handle=AgentHandle.VISUAL.value,
+                    campaign_id=cid,
+                )
+                aux_skills.append(aux.skill_id)
+            except KeyError:
+                pass
+        session_memory.put_context("finch_auxiliary_skills_visual", aux_skills)
+
+        # Rank persona & platform cues using AdalFlow BM25Retriever RAG
+        rag_docs = self.rag_retriever.retrieve(
+            f"{req.brand_name} {req.brand_tone} {req.target_audience}",
+            [
+                {"key": "audience", "content": f"Audience: {req.target_audience}. Goal: {req.campaign_goal}"},
+                {"key": "tone", "content": f"Tone: {req.brand_tone}. Product: {req.product_description}"},
+                {"key": "channels", "content": f"Channels: {', '.join(req.platforms)}"},
+            ],
+            top_k=3,
+        )
+        session_memory.put_context("adal_rag_visual_context", rag_docs)
         await _safe_emit(
             emit_event,
             campaign_id=cid,

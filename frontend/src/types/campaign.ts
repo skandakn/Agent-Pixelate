@@ -331,3 +331,129 @@ export interface AgentEvent {
   handoffPayload?: ContextHandoffPayload;
   metadata?: Record<string, string | number | boolean>;
 }
+
+export interface LyzrPerformancePrediction {
+  creativeIqScore: number;
+  ctrLikelihood: "low" | "medium" | "high" | "exceptional" | string;
+  brandSafetyPass: boolean;
+  topRiskFactors: string[];
+  topStrengthFactors: string[];
+  lyzrModelUsed: string;
+}
+
+export interface LyzrCompetitorInsight {
+  archetype: string;
+  positioningGap: string;
+  recommendedDifferentiator: string;
+}
+
+export interface LyzrCopyVariant {
+  variantId: string;
+  headline: string;
+  hook: string;
+  cta: string;
+  tone: string;
+  estimatedEngagementLiftPct: number;
+  lyzrReasoning: string;
+}
+
+export interface LyzrMarketIntel {
+  sessionId: string;
+  campaignId: string;
+  brand: string;
+  product: string;
+  performancePrediction: LyzrPerformancePrediction;
+  competitorAnalysis: {
+    brandCategory: string;
+    dominantArchetypes: LyzrCompetitorInsight[];
+    marketOpportunitySummary: string;
+  };
+  enhancedCopyVariants: LyzrCopyVariant[];
+  bestVariantId: string;
+  overallRecommendation: string;
+  lyzrApiUsed: boolean;
+  lyzrSdkInstalled: boolean;
+  fallbackMode: boolean;
+  generatedAt: string;
+}
+
+export interface BandGovernanceReport {
+  totalCampaigns: number;
+  activeRooms: number;
+  bandTransport: "band" | "local_fallback";
+  bandSdkInstalled: boolean;
+  registeredRemoteAgents: number;
+  totalExecutions: number;
+  totalToolCalls: number;
+  totalAgentHops: number;
+  blockedLoopsTotal: number;
+  mutedAgentCount: number;
+  avgFocusSavingsPct: number;
+  avgCriticScore: number;
+  crossSessionBrandMemories: number;
+  auditChainHeads: Record<string, string>;
+}
+
+export interface FinchSkillCard {
+  skillId: string;
+  name: string;
+  version: string;
+  displayName: string;
+  description: string;
+  category: string;
+  provider: string;
+  triggers: string[];
+}
+
+export interface FinchTelemetrySummary {
+  provider: string;
+  mcpUrl: string;
+  apiKeyConfigured: boolean;
+  totalSkills: number;
+  totalInvocations: number;
+  countsBySkill: Record<string, number>;
+}
+
+export interface Agent37JobResult {
+  jobId: string;
+  sandboxId: string;
+  campaignId: string;
+  command: string;
+  exitCode: number;
+  durationMs: number;
+  success: boolean;
+  executedAt: string;
+}
+
+export interface Agent37HealthReport {
+  runtimeEnabled: boolean;
+  runtimeMode: string;
+  apiKeyConfigured: boolean;
+  apiBase: string;
+  sandboxUrl: string;
+  templateName: string;
+  instanceName: string;
+  volumeName: string;
+  persistentMountPath: string;
+  activeSandboxes: string[];
+  recentJobsCount: number;
+}
+
+export interface AdalTraceSpan {
+  spanId: string;
+  name: string;
+  agentHandle: string;
+  component: string;
+  durationMs: number;
+  recordedAt: string;
+}
+
+export interface AdalTraceSummary {
+  campaignId: string;
+  framework: string;
+  tracingEnabled: boolean;
+  spanCount: number;
+  spans: AdalTraceSpan[];
+  loadedSkills: string[];
+  optimizerIterations: number;
+}

@@ -77,11 +77,17 @@ class SecretManager:
         """Produce a safe security audit report with masked values."""
         monitored_keys = [
             "BAND_API_KEY",
+            "BAND_VISUAL_AGENT_KEY",
+            "BAND_COPY_AGENT_KEY",
+            "ADAL_API_KEY",
+            "FINCH_API_KEY",
+            "AGENT37_API_KEY",
+            "LYZR_API_KEY",
+            "LYZR_AGENT_API_KEY",
             "GEMINI_API_KEY",
             "OPENAI_API_KEY",
             "CLERK_SECRET_KEY",
             "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
-            "AGENT37_API_KEY",
         ]
         return {
             "provider": self.provider,

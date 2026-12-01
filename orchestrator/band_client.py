@@ -26,6 +26,7 @@ from orchestrator.band_control_plane import (
     BandCriticEngine,
     BandExecutionTracker,
     BandFocusProjector,
+    BandGovernanceReporter,
     BandLoopGuard,
     BandPolicyEngine,
     build_agent_directory,
@@ -41,6 +42,7 @@ from shared.schemas import (
     BandCriticReport,
     BandDelegationEdge,
     BandFocusWindow,
+    BandGovernanceReport,
     BandMemoryEntry,
     BandParticipant,
     BandRoomSnapshot,
@@ -786,6 +788,31 @@ class BandAdapter:
     def build_audit_log(self, campaign: CampaignResponse) -> list[BandAuditEntry]:
         executions = self.execution_tracker.list_executions(campaign.campaign_id)
         return self.audit_ledger.build_chain(campaign, executions)
+
+    async def build_governance_report(self) -> BandGovernanceReport:
+        """Compute cross-campaign BAND Governance, Context Focus & Safety metrics."""
+        campaigns = await self.store.list_campaigns(limit=50)
+        memories_by_campaign: dict[str, list[BandMemoryEntry]] = {}
+        for camp in campaigns:
+            memories_by_campaign[camp.campaign_id] = await self.get_room_memories(
+                camp.campaign_id, camp.room_id
+            )
+        remote_count = sum(1 for ident in self.identities.values() if ident.registered_remote)
+        return BandGovernanceReporter.build_report(
+            campaigns=campaigns,
+            memories_by_campaign=memories_by_campaign,
+            active_rooms_count=len(self._rooms),
+            transport=self.active_transport,
+            sdk_installed=self._sdk_available,
+            registered_remote_agents=remote_count,
+            execution_tracker=self.execution_tracker,
+            focus_projector=self.focus_projector,
+            loop_guard=self.loop_guard,
+            policy_engine=self.policy_engine,
+            critic_reports=self._critic_reports,
+            brand_vault=self.brand_vault,
+            audit_ledger=self.audit_ledger,
+        )
 
     async def get_agent_focus(
         self, campaign: CampaignResponse, agent_handle: str

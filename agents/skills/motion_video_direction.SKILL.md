@@ -1,8 +1,33 @@
 ---
 name: motion_video_direction
-version: 1.0.0
+version: "1.1.0"
+displayName: "Cinematic Motion Graphics & Promo Video Direction"
 description: Cinematic motion-graphics and promo video direction rules synthesized from motionmaxxing, bang-motion, and video-shotcraft.
+author: "Agent Pixelate Team"
+license: "MIT"
+category: "marketing-video-direction"
+provider: "finchtech.ai"
 owner: "@visual_pixelate"
+compatibility:
+  - adal-agent-harness
+  - ffmpeg-renderer
+  - finch-agent-cli
+  - agent-pixelate
+triggers:
+  - video_storyboard
+  - motion_graphics_render
+  - camera_easing_curves
+inputs:
+  - brand_name
+  - aspect_ratio
+  - shot_style
+outputs:
+  - four_beat_cut
+  - h264_mp4_asset
+metadata:
+  access: public
+  pricing: free
+  schema_standard: "finch-skill-v1"
 ---
 
 # Motion & Promo Video Direction Skill

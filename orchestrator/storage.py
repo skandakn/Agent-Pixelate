@@ -173,6 +173,39 @@ class CampaignStore:
             await asyncio.to_thread(self._save_sync, campaign)
             return campaign
 
+    async def set_lyzr_intel(
+        self,
+        campaign_id: str,
+        lyzr_intel: dict[str, object],
+    ) -> CampaignResponse | None:
+        """Persist Lyzr market intelligence report onto the campaign state."""
+        async with self._locks[campaign_id]:
+            campaign = await asyncio.to_thread(self._load_sync, campaign_id)
+            if campaign is None:
+                return None
+            campaign.lyzr_intel = dict(lyzr_intel)
+            campaign.updated_at = utc_now()
+            await asyncio.to_thread(self._save_sync, campaign)
+            return campaign
+
+    async def update_sponsor_telemetry(
+        self,
+        campaign_id: str,
+        sponsor_key: str,
+        telemetry: dict[str, object],
+    ) -> CampaignResponse | None:
+        """Merge sponsor-specific runtime telemetry (band, adal, finch, agent37, lyzr)."""
+        async with self._locks[campaign_id]:
+            campaign = await asyncio.to_thread(self._load_sync, campaign_id)
+            if campaign is None:
+                return None
+            existing = dict(campaign.sponsor_telemetry or {})
+            existing[sponsor_key] = dict(telemetry)
+            campaign.sponsor_telemetry = existing
+            campaign.updated_at = utc_now()
+            await asyncio.to_thread(self._save_sync, campaign)
+            return campaign
+
     async def save_memory(self, memory: BandMemoryEntry) -> BandMemoryEntry:
         async with self._locks[memory.campaign_id]:
             path = self._memories_path(memory.campaign_id)

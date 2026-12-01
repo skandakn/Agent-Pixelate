@@ -57,19 +57,28 @@ env:
   ENVIRONMENT: production
   CAMPAIGN_DATA_DIR: /data/campaigns
   AGENT37_RUNTIME: gvisor
+  AGENT37_RUNTIME_ENABLED: "true"
+  AGENT37_API_BASE: "https://api.agent37.com/v1"
+  AGENT37_SANDBOX_URL: "https://sandbox.agent37.app"
   ORCHESTRATOR_HOST: "0.0.0.0"
   ORCHESTRATOR_PORT: "8000"
   BAND_REST_URL: "https://app.band.ai"
   BAND_WS_URL: "wss://app.band.ai/api/v1/socket/websocket"
   BAND_FALLBACK_ON_ERROR: "true"
   ENABLE_LOCAL_AGENT_FALLBACK: "true"
+  ADAL_TRACING_ENABLED: "true"
+  STRUCTURED_LOGGING: "true"
+  LYZR_API_BASE: "https://agent-prod.studio.lyzr.ai/v3"
 
 secrets:
   - BAND_API_KEY
   - BAND_VISUAL_AGENT_KEY
   - BAND_COPY_AGENT_KEY
+  - AGENT37_API_KEY
   - ADAL_API_KEY
   - FINCH_API_KEY
+  - LYZR_API_KEY
+  - LYZR_AGENT_API_KEY
   - OPENAI_API_KEY
   - GEMINI_API_KEY
   - NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY

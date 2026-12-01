@@ -7,9 +7,16 @@
 
 import { create } from "zustand";
 import {
+  AdalTraceSummary,
+  Agent37HealthReport,
+  Agent37JobResult,
   AgentEvent,
+  BandGovernanceReport,
   CampaignAssets,
   CampaignBrief,
+  FinchSkillCard,
+  FinchTelemetrySummary,
+  LyzrMarketIntel,
   PipelineStage,
   PosterTheme,
 } from "@/types/campaign";
@@ -38,6 +45,14 @@ export interface CampaignStoreState {
   partialAssets: Partial<CampaignAssets>;
   finalAssets: CampaignAssets | null;
 
+  // --- 5-Sponsor Platform Intelligence State (BAND, AdaL, Finch, Lyzr, Agent37) ---
+  lyzrIntel: LyzrMarketIntel | null;
+  bandGovernanceReport: BandGovernanceReport | null;
+  finchSkills: FinchSkillCard[];
+  finchTelemetry: FinchTelemetrySummary | null;
+  agent37Status: { health: Agent37HealthReport; recentJobs: Agent37JobResult[] } | null;
+  adalTraces: AdalTraceSummary | null;
+
   // --- Commercial Ad Poster Customizer State ---
   selectedCreativeIndex: number;
   selectedStyleIndex: number;
@@ -57,6 +72,11 @@ export interface CampaignStoreState {
   setCurrentStage: (stage: PipelineStage) => void;
   setPartialAssets: (partial: Partial<CampaignAssets> | ((prev: Partial<CampaignAssets>) => Partial<CampaignAssets>)) => void;
   setFinalAssets: (assets: CampaignAssets | null) => void;
+  setLyzrIntel: (intel: LyzrMarketIntel | null) => void;
+  setBandGovernanceReport: (report: BandGovernanceReport | null) => void;
+  setFinchCatalog: (skills: FinchSkillCard[], telemetry: FinchTelemetrySummary | null) => void;
+  setAgent37Status: (status: { health: Agent37HealthReport; recentJobs: Agent37JobResult[] } | null) => void;
+  setAdalTraces: (traces: AdalTraceSummary | null) => void;
   setSelectedCreativeIndex: (idx: number) => void;
   setSelectedStyleIndex: (idx: number) => void;
   setActivePosterTheme: (theme: PosterTheme) => void;
@@ -80,6 +100,12 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
   currentStage: "user_brief",
   partialAssets: {},
   finalAssets: null,
+  lyzrIntel: null,
+  bandGovernanceReport: null,
+  finchSkills: [],
+  finchTelemetry: null,
+  agent37Status: null,
+  adalTraces: null,
   selectedCreativeIndex: 0,
   selectedStyleIndex: 0,
   activePosterTheme: "billboard",
@@ -118,6 +144,16 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
 
   setFinalAssets: (finalAssets) => set({ finalAssets }),
 
+  setLyzrIntel: (lyzrIntel) => set({ lyzrIntel }),
+
+  setBandGovernanceReport: (bandGovernanceReport) => set({ bandGovernanceReport }),
+
+  setFinchCatalog: (finchSkills, finchTelemetry) => set({ finchSkills, finchTelemetry }),
+
+  setAgent37Status: (agent37Status) => set({ agent37Status }),
+
+  setAdalTraces: (adalTraces) => set({ adalTraces }),
+
   setSelectedCreativeIndex: (selectedCreativeIndex) =>
     set({ selectedCreativeIndex, selectedStyleIndex: 0 }),
 
@@ -148,6 +184,9 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
       currentStage: "user_brief",
       partialAssets: {},
       finalAssets: null,
+      lyzrIntel: null,
+      bandGovernanceReport: null,
+      adalTraces: null,
       selectedCreativeIndex: 0,
       selectedStyleIndex: 0,
       selectedHeadlineIndex: 0,

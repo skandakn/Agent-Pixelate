@@ -1,9 +1,13 @@
 import {
+  AdalTraceSummary,
+  Agent37HealthReport,
+  Agent37JobResult,
   AgentEvent,
   AgentSender,
   BandCriticReport,
   BandDelegationEdge,
   BandFocusWindow,
+  BandGovernanceReport,
   BandLoopGuardState,
   BandParticipant,
   BandPolicyAuthority,
@@ -17,6 +21,9 @@ import {
   CharacterPosition,
   ColorSwatch,
   ContextHandoffPayload,
+  FinchSkillCard,
+  FinchTelemetrySummary,
+  LyzrMarketIntel,
   MetaAdVariant,
   PipelineStage,
   Platform,
@@ -217,6 +224,12 @@ function mapBackendEventTitle(eventType: string, sender: AgentSender): string {
       return "@CopyAgent Completed Copy Deck";
     case "campaign_completed":
       return "Campaign Kit Assembled & Persisted";
+    case "lyzr_intel":
+      return "Lyzr Market Intelligence Synthesized";
+    case "band_telemetry":
+      return "BAND 5-Stack Telemetry Synced";
+    case "agent37_sandbox":
+      return "Agent37 Sandbox Volume Checkpoint";
     case "agent_error":
       return "Agent Pipeline Error";
     default:
@@ -1792,5 +1805,427 @@ export async function requestCustomVideoCut(
     hasVoiceover: hasVo,
     voiceName,
     voiceoverScript: options?.voiceoverScript,
+  };
+}
+
+interface RawRecord {
+  [key: string]: unknown;
+}
+
+function asStr(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNum(value: unknown, fallback = 0): number {
+  return typeof value === "number" && !Number.isNaN(value) ? value : Number(value ?? fallback) || fallback;
+}
+
+function asStrArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((item) => String(item)) : [];
+}
+
+function adaptLyzrIntelResponse(raw: RawRecord): LyzrMarketIntel {
+  const perf = (raw.performance_prediction as RawRecord) || {};
+  const comp = (raw.competitor_analysis as RawRecord) || {};
+  const archetypes = Array.isArray(comp.dominant_archetypes) ? comp.dominant_archetypes : [];
+  const variants = Array.isArray(raw.enhanced_copy_variants) ? raw.enhanced_copy_variants : [];
+
+  return {
+    sessionId: asStr(raw.session_id),
+    campaignId: asStr(raw.campaign_id),
+    brand: asStr(raw.brand),
+    product: asStr(raw.product),
+    performancePrediction: {
+      creativeIqScore: asNum(perf.creative_iq_score, 82),
+      ctrLikelihood: asStr(perf.ctr_likelihood, "high"),
+      brandSafetyPass: Boolean(perf.brand_safety_pass ?? true),
+      topRiskFactors: asStrArray(perf.top_risk_factors),
+      topStrengthFactors: asStrArray(perf.top_strength_factors),
+      lyzrModelUsed: asStr(perf.lyzr_model_used, "gpt-4o-mini"),
+    },
+    competitorAnalysis: {
+      brandCategory: asStr(comp.brand_category, "Consumer Brand"),
+      dominantArchetypes: archetypes.map((item) => {
+        const a = (item as RawRecord) || {};
+        return {
+          archetype: asStr(a.archetype),
+          positioningGap: asStr(a.positioning_gap),
+          recommendedDifferentiator: asStr(a.recommended_differentiator),
+        };
+      }),
+      marketOpportunitySummary: asStr(comp.market_opportunity_summary),
+    },
+    enhancedCopyVariants: variants.map((item) => {
+      const v = (item as RawRecord) || {};
+      return {
+        variantId: asStr(v.variant_id),
+        headline: asStr(v.headline),
+        hook: asStr(v.hook),
+        cta: asStr(v.cta),
+        tone: asStr(v.tone),
+        estimatedEngagementLiftPct: asNum(v.estimated_engagement_lift_pct, 15),
+        lyzrReasoning: asStr(v.lyzr_reasoning),
+      };
+    }),
+    bestVariantId: asStr(raw.best_variant_id),
+    overallRecommendation: asStr(raw.overall_recommendation),
+    lyzrApiUsed: Boolean(raw.lyzr_api_used),
+    lyzrSdkInstalled: Boolean(raw.lyzr_sdk_installed),
+    fallbackMode: Boolean(raw.fallback_mode),
+    generatedAt: asStr(raw.generated_at, new Date().toISOString()),
+  };
+}
+
+export async function fetchLyzrMarketIntel(
+  campaignId: string
+): Promise<LyzrMarketIntel | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/campaigns/${campaignId}/lyzr/intel`);
+    if (!res.ok) return null;
+    return adaptLyzrIntelResponse((await res.json()) as RawRecord);
+  } catch {
+    return null;
+  }
+}
+
+export async function runLyzrAnalyze(
+  campaignId: string
+): Promise<LyzrMarketIntel | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/campaigns/${campaignId}/lyzr/analyze`, {
+      method: "POST",
+    });
+    if (!res.ok) return null;
+    return adaptLyzrIntelResponse((await res.json()) as RawRecord);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchBandGovernanceReport(): Promise<BandGovernanceReport | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/band/governance-report`);
+    if (!res.ok) return null;
+    const r = (await res.json()) as RawRecord;
+    return {
+      totalCampaigns: asNum(r.total_campaigns, 0),
+      activeRooms: asNum(r.active_rooms, 0),
+      bandTransport: r.band_transport === "band" ? "band" : "local_fallback",
+      bandSdkInstalled: Boolean(r.band_sdk_installed),
+      registeredRemoteAgents: asNum(r.registered_remote_agents, 0),
+      totalExecutions: asNum(r.total_executions, 0),
+      totalToolCalls: asNum(r.total_tool_calls, 0),
+      totalAgentHops: asNum(r.total_agent_hops, 0),
+      blockedLoopsTotal: asNum(r.blocked_loops_total, 0),
+      mutedAgentCount: asNum(r.muted_agent_count, 0),
+      avgFocusSavingsPct: asNum(r.avg_focus_savings_pct, 0),
+      avgCriticScore: asNum(r.avg_critic_score, 0),
+      crossSessionBrandMemories: asNum(r.cross_session_brand_memories, 0),
+      auditChainHeads: (r.audit_chain_heads as Record<string, string>) || {},
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchFinchSkillsCatalog(): Promise<{
+  skills: FinchSkillCard[];
+  telemetry: FinchTelemetrySummary | null;
+} | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/finch/skills`);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as RawRecord;
+    const rawSkills = Array.isArray(raw.skills) ? raw.skills : [];
+    const skills: FinchSkillCard[] = rawSkills.map((item) => {
+      const s = (item as RawRecord) || {};
+      return {
+        skillId: asStr(s.skill_id),
+        name: asStr(s.name),
+        version: asStr(s.version, "1.0.0"),
+        displayName: asStr(s.displayName) || asStr(s.name),
+        description: asStr(s.description),
+        category: asStr(s.category, "general"),
+        provider: asStr(s.provider, "finchtech.ai"),
+        triggers: asStrArray(s.triggers),
+      };
+    });
+    const t = raw.telemetry as RawRecord | undefined;
+    const telemetry: FinchTelemetrySummary | null = t
+      ? {
+          provider: asStr(t.provider, "finchtech.ai"),
+          mcpUrl: asStr(t.mcp_url, "https://www.finchtech.ai/mcp"),
+          apiKeyConfigured: Boolean(t.api_key_configured),
+          totalSkills: asNum(t.total_skills, skills.length),
+          totalInvocations: asNum(t.total_invocations, 0),
+          countsBySkill: (t.counts_by_skill as Record<string, number>) || {},
+        }
+      : null;
+    return { skills, telemetry };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAgent37Status(): Promise<{
+  health: Agent37HealthReport;
+  recentJobs: Agent37JobResult[];
+} | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/agent37/status`);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as RawRecord;
+    const h = (raw.health as RawRecord) || {};
+    const rawJobs = Array.isArray(raw.recent_jobs) ? raw.recent_jobs : [];
+    return {
+      health: {
+        runtimeEnabled: Boolean(h.runtime_enabled),
+        runtimeMode: asStr(h.runtime_mode, "standard"),
+        apiKeyConfigured: Boolean(h.api_key_configured),
+        apiBase: asStr(h.api_base, "https://api.agent37.com/v1"),
+        sandboxUrl: asStr(h.sandbox_url, "https://sandbox.agent37.app"),
+        templateName: asStr(h.template_name, "agent37-base"),
+        instanceName: asStr(h.instance_name, "agent-pixelate-orchestrator-prod"),
+        volumeName: asStr(h.volume_name, "pixelate-campaign-assets"),
+        persistentMountPath: asStr(h.persistent_mount_path, "/data/campaigns"),
+        activeSandboxes: asStrArray(h.active_sandboxes),
+        recentJobsCount: asNum(h.recent_jobs_count, 0),
+      },
+      recentJobs: rawJobs.map((item) => {
+        const j = (item as RawRecord) || {};
+        return {
+          jobId: asStr(j.job_id),
+          sandboxId: asStr(j.sandbox_id),
+          campaignId: asStr(j.campaign_id),
+          command: asStr(j.command),
+          exitCode: asNum(j.exit_code, 0),
+          durationMs: asNum(j.duration_ms, 0),
+          success: Boolean(j.success ?? true),
+          executedAt: asStr(j.executed_at),
+        };
+      }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAdalTraces(
+  campaignId: string
+): Promise<AdalTraceSummary | null> {
+  const { apiBase } = resolveBackendEndpoints();
+  try {
+    const res = await fetch(`${apiBase}/api/campaigns/${campaignId}/adal/traces`);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as RawRecord;
+    const rawSpans = Array.isArray(raw.spans) ? raw.spans : [];
+    const session = (raw.session as RawRecord) || {};
+    return {
+      campaignId: asStr(raw.campaign_id, campaignId),
+      framework: asStr(raw.framework, "AdaL / AdalFlow 1.1"),
+      tracingEnabled: Boolean(raw.tracing_enabled ?? true),
+      spanCount: asNum(raw.span_count, 0),
+      spans: rawSpans.map((item) => {
+        const s = (item as RawRecord) || {};
+        return {
+          spanId: asStr(s.span_id),
+          name: asStr(s.name),
+          agentHandle: asStr(s.agent_handle),
+          component: asStr(s.component),
+          durationMs: asNum(s.duration_ms, 0),
+          recordedAt: asStr(s.recorded_at),
+        };
+      }),
+      loadedSkills: asStrArray(session.loaded_skills),
+      optimizerIterations: Array.isArray(raw.optimizer_history)
+        ? raw.optimizer_history.length
+        : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildSimulatedSponsorTelemetry(
+  brief: CampaignBrief,
+  campaignId: string
+): {
+  lyzrIntel: LyzrMarketIntel;
+  bandGovernance: BandGovernanceReport;
+  finchSkills: FinchSkillCard[];
+  finchTelemetry: FinchTelemetrySummary;
+  agent37Status: { health: Agent37HealthReport; recentJobs: Agent37JobResult[] };
+  adalTraces: AdalTraceSummary;
+} {
+  const brand = brief.brandTone ? brief.productName : "Campaign";
+  return {
+    lyzrIntel: {
+      sessionId: `pixelate-${campaignId.slice(0, 10)}`,
+      campaignId,
+      brand,
+      product: brief.productDescription,
+      performancePrediction: {
+        creativeIqScore: 86,
+        ctrLikelihood: "high",
+        brandSafetyPass: true,
+        topRiskFactors: [],
+        topStrengthFactors: [
+          "Multi-channel visual-copy alignment",
+          "Explicit audience & goal anchoring",
+        ],
+        lyzrModelUsed: "gpt-4o-mini",
+      },
+      competitorAnalysis: {
+        brandCategory: brief.brandTone,
+        dominantArchetypes: [
+          {
+            archetype: "Commodity Discount Incumbent",
+            positioningGap: "Lack of cohesive multi-aspect visual storytelling",
+            recommendedDifferentiator: `Pair ${brand}'s 5-hex art system with concrete proof above the fold.`,
+          },
+        ],
+        marketOpportunitySummary: `${brand} captures attention by unifying sculpted studio creatives with AIDA/PAS direct-response hooks.`,
+      },
+      enhancedCopyVariants: [
+        {
+          variantId: "lyzr-v3",
+          headline: `Why Builders Switch to ${brand}`,
+          hook: "One launch kit. Three platforms. Zero creative guesswork.",
+          cta: "See Live Kit",
+          tone: "social-proof",
+          estimatedEngagementLiftPct: 22.7,
+          lyzrReasoning: "Specificity + friction removal yields highest CTR velocity.",
+        },
+        {
+          variantId: "lyzr-v1",
+          headline: `${brand}: Built Without Compromise`,
+          hook: `Made for ${brief.targetAudience} who refuse sluggish defaults.`,
+          cta: "Claim Launch Drop",
+          tone: "aspirational",
+          estimatedEngagementLiftPct: 19.4,
+          lyzrReasoning: "Outcome-first contrast outperforms generic adjectives.",
+        },
+      ],
+      bestVariantId: "lyzr-v3",
+      overallRecommendation: `Lead with social-proof hook lyzr-v3 (+22.7% estimated CTR lift) for ${brief.targetAudience}.`,
+      lyzrApiUsed: false,
+      lyzrSdkInstalled: true,
+      fallbackMode: true,
+      generatedAt: new Date().toISOString(),
+    },
+    bandGovernance: {
+      totalCampaigns: 1,
+      activeRooms: 1,
+      bandTransport: "local_fallback",
+      bandSdkInstalled: false,
+      registeredRemoteAgents: 0,
+      totalExecutions: 3,
+      totalToolCalls: 6,
+      totalAgentHops: 2,
+      blockedLoopsTotal: 0,
+      mutedAgentCount: 0,
+      avgFocusSavingsPct: 38.5,
+      avgCriticScore: 95,
+      crossSessionBrandMemories: 1,
+      auditChainHeads: { [campaignId]: "sha256_demo_chain_head" },
+    },
+    finchSkills: [
+      {
+        skillId: "brand_visual_direction",
+        name: "brand-visual-direction",
+        version: "1.0.0",
+        displayName: "Brand Visual Direction & Art Systems",
+        description: "5-hex color palette, lighting physics & 3-aspect prompts.",
+        category: "marketing-creative-direction",
+        provider: "finchtech.ai",
+        triggers: ["visual_campaign_concept"],
+      },
+      {
+        skillId: "ad_copy_conversion",
+        name: "ad-copy-conversion",
+        version: "1.0.0",
+        displayName: "High-Converting Ad Copy & Persuasion Frameworks",
+        description: "AIDA/PAS persuasion and visual-to-copy handoff.",
+        category: "marketing-copywriting",
+        provider: "finchtech.ai",
+        triggers: ["conversion_ad_copy"],
+      },
+      {
+        skillId: "lyzr_market_intelligence",
+        name: "lyzr-market-intelligence",
+        version: "1.0.0",
+        displayName: "Lyzr Pre-Launch Creative IQ & Competitor Intelligence",
+        description: "Pre-launch scoring & ranked copy variants via Lyzr v3.",
+        category: "marketing-intelligence",
+        provider: "finchtech.ai",
+        triggers: ["pre_launch_scoring"],
+      },
+    ],
+    finchTelemetry: {
+      provider: "finchtech.ai",
+      mcpUrl: "https://www.finchtech.ai/mcp",
+      apiKeyConfigured: false,
+      totalSkills: 9,
+      totalInvocations: 6,
+      countsBySkill: { brand_visual_direction: 1, ad_copy_conversion: 1 },
+    },
+    agent37Status: {
+      health: {
+        runtimeEnabled: false,
+        runtimeMode: "gvisor",
+        apiKeyConfigured: false,
+        apiBase: "https://api.agent37.com/v1",
+        sandboxUrl: "https://sandbox.agent37.app",
+        templateName: "agent37-base",
+        instanceName: "agent-pixelate-orchestrator-prod",
+        volumeName: "pixelate-campaign-assets",
+        persistentMountPath: "/data/campaigns",
+        activeSandboxes: [],
+        recentJobsCount: 1,
+      },
+      recentJobs: [
+        {
+          jobId: "a37-job-demo",
+          sandboxId: "a37-local-preview",
+          campaignId,
+          command: "ffmpeg render aspect=16:9 style=obsidian_cinema",
+          exitCode: 0,
+          durationMs: 420,
+          success: true,
+          executedAt: new Date().toISOString(),
+        },
+      ],
+    },
+    adalTraces: {
+      campaignId,
+      framework: "AdaL / AdalFlow 1.1",
+      tracingEnabled: true,
+      spanCount: 4,
+      spans: [
+        {
+          spanId: "adal_span_001",
+          name: "orchestrator.visual_stage",
+          agentHandle: "@visual_pixelate",
+          component: "AdalAgentHarness",
+          durationMs: 120,
+          recordedAt: new Date().toISOString(),
+        },
+        {
+          spanId: "adal_span_002",
+          name: "critic_qa.adal_optimize",
+          agentHandle: "@critic_pixelate",
+          component: "AdalCopyPromptOptimizer",
+          durationMs: 14,
+          recordedAt: new Date().toISOString(),
+        },
+      ],
+      loadedSkills: ["brand_visual_direction", "ad_copy_conversion", "lyzr_market_intelligence"],
+      optimizerIterations: 1,
+    },
   };
 }

@@ -1,0 +1,126 @@
+"""Tests for Agent37 (`agent37.com`) Cloud Sandbox Control-Plane & Instance-Plane Client."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from orchestrator.agent37_client import Agent37Client, Agent37HealthReport, Agent37JobResult
+
+
+@pytest.mark.asyncio
+async def test_agent37_client_offline_persistent_volume_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT37_API_KEY", raising=False)
+    monkeypatch.setenv("AGENT37_RUNTIME_ENABLED", "false")
+
+    client = Agent37Client.from_env()
+    assert client.runtime_enabled is False
+    assert await client.should_route_to_sandbox("video_render") is False
+
+    sandbox = await client.create_sandbox("render-demo")
+    assert sandbox.sandbox_id.startswith("a37-local-")
+    assert sandbox.volume_attached == client.volume_name
+
+    result = await client.run_campaign_render_job("camp_a37_01", "ffmpeg -version")
+    assert isinstance(result, Agent37JobResult)
+    assert result.exit_code == 0
+    assert result.success is True
+    assert len(client.list_jobs("camp_a37_01")) == 1
+
+    logs = await client.get_logs(result.sandbox_id)
+    assert len(logs) >= 1
+
+    health = await client.health_report()
+    assert isinstance(health, Agent37HealthReport)
+    assert health.persistent_mount_path == "/data/campaigns"
+    assert health.recent_jobs_count >= 1
+
+
+@pytest.mark.asyncio
+async def test_agent37_live_control_and_instance_plane_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str, str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(
+            (
+                request.method,
+                str(request.url),
+                request.headers.get("Authorization"),
+                request.headers.get("X-Agent37-Key"),
+            )
+        )
+        if request.url.path == "/v1/instances" and request.method == "POST":
+            return httpx.Response(
+                201,
+                json={
+                    "id": "inst_pixelate_777",
+                    "status": "running",
+                    "public_url": "https://inst_pixelate_777.agent37.app",
+                    "isolation": "gvisor",
+                },
+            )
+        if request.url.path == "/exec" and request.method == "POST":
+            return httpx.Response(
+                200,
+                json={
+                    "job_id": "job_ffmpeg_99",
+                    "exit_code": 0,
+                    "stdout": "Rendered 16:9 H.264 MP4",
+                    "stderr": "",
+                    "duration_ms": 840,
+                    "output_artifacts": ["/data/campaigns/camp_live/assets/promo.mp4"],
+                },
+            )
+        if request.url.path == "/logs" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "logs": [
+                        {"timestamp": "2026-12-01T00:00:00Z", "level": "INFO", "message": "FFmpeg complete"}
+                    ]
+                },
+            )
+        return httpx.Response(200, json={"ok": True})
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+
+    def mock_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = transport
+        return orig_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+
+    client = Agent37Client(
+        api_key="a37_live_secret_token",
+        template_name="agent-pixelate-orchestrator",
+        volume_name="pixelate-campaign-assets",
+        runtime_enabled=True,
+    )
+    assert await client.should_route_to_sandbox("video_render") is True
+
+    job = await client.run_campaign_render_job(
+        "camp_live",
+        "python -m orchestrator.video_renderer",
+    )
+    assert job.job_id == "job_ffmpeg_99"
+    assert job.sandbox_id == "inst_pixelate_777"
+    assert job.output_artifacts == ["/data/campaigns/camp_live/assets/promo.mp4"]
+
+    logs = await client.get_logs("inst_pixelate_777")
+    assert len(logs) == 1
+    assert logs[0].message == "FFmpeg complete"
+
+    attached = await client.attach_volume("inst_pixelate_777", "pixelate-campaign-assets")
+    stopped = await client.stop_sandbox("inst_pixelate_777")
+    assert attached is True
+    assert stopped is True
+
+    # Control-plane uses Bearer auth; instance-plane uses X-Agent37-Key header
+    create_call = next(c for c in calls if "/v1/instances" in c[1])
+    exec_call = next(c for c in calls if "/exec" in c[1])
+    assert create_call[2] == "Bearer a37_live_secret_token"
+    assert exec_call[3] == "a37_live_secret_token"

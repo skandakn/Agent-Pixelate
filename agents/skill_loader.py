@@ -9,8 +9,11 @@ agents can inspect skill indexes and pull domain rules on demand.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,36 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SKILLS_DIR = Path(__file__).resolve().parent / "skills"
 FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---\s*\r?\n?(.*)\Z", re.DOTALL)
+
+
+def _utc_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass(slots=True)
+class FinchSkillInvocation:
+    """Single auditable Finch (`finchtech.ai`) skill activation record."""
+
+    skill_id: str
+    name: str
+    version: str
+    provider: str
+    agent_handle: str
+    campaign_id: str = ""
+    duration_ms: int = 0
+    invoked_at: str = field(default_factory=_utc_iso)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "skill_id": self.skill_id,
+            "name": self.name,
+            "version": self.version,
+            "provider": self.provider,
+            "agent_handle": self.agent_handle,
+            "campaign_id": self.campaign_id,
+            "duration_ms": self.duration_ms,
+            "invoked_at": self.invoked_at,
+        }
 
 
 @dataclass(slots=True)
@@ -74,6 +107,8 @@ class FinchSkillLoader:
     def __init__(self, skills_dir: Path | str | None = None) -> None:
         self.skills_dir = Path(skills_dir) if skills_dir else DEFAULT_SKILLS_DIR
         self._cache: dict[str, FinchSkill] = {}
+        self._invocations: list[FinchSkillInvocation] = []
+        self._counts_by_skill: dict[str, int] = {}
         self.refresh()
 
     def refresh(self) -> list[str]:
@@ -176,6 +211,63 @@ class FinchSkillLoader:
         """Load multiple Finch skills in order."""
         return [self.load(ident) for ident in identifiers]
 
+    def match_by_trigger(self, trigger: str) -> list[FinchSkill]:
+        """Discover installed Finch skills declaring a matching trigger keyword."""
+        needle = trigger.strip().lower()
+        if not needle:
+            return []
+        matched: list[FinchSkill] = []
+        seen: set[str] = set()
+        for skill in self._cache.values():
+            if skill.skill_id in seen:
+                continue
+            seen.add(skill.skill_id)
+            if any(needle in trig.lower() for trig in skill.triggers):
+                matched.append(skill)
+        return matched
+
+    def record_invocation(
+        self,
+        identifier: str,
+        *,
+        agent_handle: str = "@orchestrator_pixelate",
+        campaign_id: str = "",
+        duration_ms: int = 0,
+    ) -> FinchSkillInvocation:
+        """Record a Finch skill execution telemetry event."""
+        skill = self.load(identifier)
+        inv = FinchSkillInvocation(
+            skill_id=skill.skill_id,
+            name=skill.name,
+            version=skill.version,
+            provider=skill.provider,
+            agent_handle=agent_handle,
+            campaign_id=campaign_id,
+            duration_ms=max(0, int(duration_ms)),
+        )
+        self._invocations.append(inv)
+        if len(self._invocations) > 250:
+            self._invocations = self._invocations[-250:]
+        self._counts_by_skill[skill.skill_id] = self._counts_by_skill.get(skill.skill_id, 0) + 1
+        return inv
+
+    def get_telemetry_summary(self, campaign_id: str | None = None) -> dict[str, Any]:
+        """Return Finch (`finchtech.ai`) progressive-disclosure registry & invocation stats."""
+        records = (
+            [r for r in self._invocations if r.campaign_id == campaign_id]
+            if campaign_id
+            else list(self._invocations)
+        )
+        return {
+            "provider": "finchtech.ai",
+            "mcp_url": os.getenv("FINCH_MCP_URL", "https://www.finchtech.ai/mcp"),
+            "api_key_configured": bool(os.getenv("FINCH_API_KEY", "").strip()),
+            "total_skills": len(self.list_skill_ids()),
+            "total_invocations": len(records),
+            "counts_by_skill": dict(self._counts_by_skill),
+            "recent_invocations": [r.to_dict() for r in records[-12:]],
+        }
+
     def build_combined_instructions(self, identifiers: list[str]) -> str:
         """Load and concatenate multiple Finch skills into a single agent directive block."""
         skills = self.load_many(identifiers)
@@ -189,15 +281,39 @@ class FinchSkillLoader:
 
             Args:
                 skill_name: Skill identifier such as 'brand_visual_direction',
-                    'ad_copy_conversion', or 'social_platform_formatter'.
+                    'ad_copy_conversion', 'audience_persona_builder', or
+                    'social_platform_formatter'.
 
             Returns:
                 Full structured markdown rules and constraints from the requested SKILL.md.
             """
+            t0 = time.perf_counter()
             skill = self.load(skill_name)
+            self.record_invocation(
+                skill.skill_id,
+                agent_handle="adal_tool",
+                duration_ms=int((time.perf_counter() - t0) * 1000),
+            )
             return skill.render_prompt_block()
 
         return load_finch_skill
 
 
-__all__ = ["DEFAULT_SKILLS_DIR", "FinchSkill", "FinchSkillLoader"]
+_loader_singleton: FinchSkillLoader | None = None
+
+
+def get_finch_skill_loader() -> FinchSkillLoader:
+    """Return a shared singleton `FinchSkillLoader` instance."""
+    global _loader_singleton  # noqa: PLW0603
+    if _loader_singleton is None:
+        _loader_singleton = FinchSkillLoader()
+    return _loader_singleton
+
+
+__all__ = [
+    "DEFAULT_SKILLS_DIR",
+    "FinchSkill",
+    "FinchSkillInvocation",
+    "FinchSkillLoader",
+    "get_finch_skill_loader",
+]

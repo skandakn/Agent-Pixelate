@@ -179,3 +179,20 @@ async def test_band_full_control_plane_focus_critic_cross_session_and_audit(
                 m["key"] == "cross_session_brand_memory" and "machined titanium" in m["content"]
                 for m in room2["memories"]
             )
+
+            # 10. Verify Aggregate BAND Governance Report & 5-Stack Telemetry Events
+            gov_report_resp = await client.get("/api/band/governance-report")
+            assert gov_report_resp.status_code == 200
+            gov = gov_report_resp.json()
+            assert gov["total_campaigns"] >= 2
+            assert gov["active_rooms"] >= 2
+            assert gov["total_executions"] >= 3
+            assert gov["total_tool_calls"] >= 4
+            assert gov["cross_session_brand_memories"] >= 1
+            assert gov["avg_critic_score"] >= 70.0
+            assert campaign_id in gov["audit_chain_heads"]
+
+            # Verify BAND room recorded Lyzr Intel and Telemetry events
+            event_types = {m["event_type"] for m in room["messages"]}
+            assert "lyzr_intel" in event_types
+            assert "band_telemetry" in event_types
