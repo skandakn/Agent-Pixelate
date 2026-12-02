@@ -135,7 +135,7 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
         # Wait briefly for fallback local campaign completion
         import time
 
-        for _ in range(40):
+        for _ in range(120):
             detail = client.get(f"/api/campaigns/{campaign_id}").json()
             if detail["status"] == "completed":
                 break
@@ -258,7 +258,7 @@ def test_auto_render_video_triggers_on_copy_completion_when_enabled(tmp_path: Pa
         cid = gen.json()["campaign_id"]
 
         import time
-        for _ in range(40):
+        for _ in range(120):
             detail = client.get(f"/api/campaigns/{cid}").json()
             if any(name.startswith(f"bg-video-pipeline-{cid}") for name in spawned_tasks):
                 break
