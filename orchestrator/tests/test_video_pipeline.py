@@ -213,7 +213,6 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
 def test_auto_render_video_triggers_on_copy_completion_when_enabled(tmp_path: Path, monkeypatch) -> None:
     """Verify AUTO_RENDER_VIDEO=true automatically runs the Stickman 5-stage pipeline once copy finishes."""
     from orchestrator.workflow import CampaignCoordinator
-    from shared.schemas import CopyOutput, PlatformCopy, VisualOutput
 
     monkeypatch.setenv("AUTO_RENDER_VIDEO", "true")
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
