@@ -20,7 +20,7 @@ describe("useCampaignStore (Zustand Global State)", () => {
     const { setBrief } = useCampaignStore.getState();
 
     setBrief({
-      ...DEMO_PRESETS[1].brief,
+      ...DEMO_PRESETS[0].brief,
       productName: "Aether Pods Ultra",
     });
 

@@ -9,7 +9,13 @@ import { CampaignBrief } from "@/types/campaign";
 
 describe("productImagery & Commercial Poster Engine", () => {
   it("resolves tailored poster metadata for hydration bottle", () => {
-    const meta = getPosterMetadataForBrief(DEMO_PRESETS[0].brief);
+    const meta = getPosterMetadataForBrief({
+      productName: "LumaDrop Hydro",
+      productDescription: "Self-cleaning UV-C smart insulated water bottle crafted from titanium.",
+      targetAudience: "Athletes",
+      brandTone: "Minimalist",
+      platforms: ["Instagram"],
+    });
     expect(meta.headlines.length).toBeGreaterThanOrEqual(3);
     expect(meta.badge).toBeDefined();
     expect(meta.tagline).toBeDefined();
@@ -19,14 +25,21 @@ describe("productImagery & Commercial Poster Engine", () => {
   });
 
   it("resolves tailored poster metadata for earbuds", () => {
-    const meta = getPosterMetadataForBrief(DEMO_PRESETS[1].brief);
+    const meta = getPosterMetadataForBrief(DEMO_PRESETS[0].brief);
     expect(meta.headlines.length).toBeGreaterThanOrEqual(3);
     expect(meta.badge).toContain("PRO SERIES");
+    expect(meta.ctaText).toBe("DISCOVER SOUND →");
     expect(meta.headlines[0]).toContain("SILENCE");
   });
 
   it("resolves tailored poster metadata for matcha tea", () => {
-    const meta = getPosterMetadataForBrief(DEMO_PRESETS[2].brief);
+    const meta = getPosterMetadataForBrief({
+      productName: "Kuroha Ceremonial",
+      productDescription: "Single-cultivar first-harvest Uji matcha stone-milled to order in Kyoto.",
+      targetAudience: "Wellness seekers",
+      brandTone: "Luxury",
+      platforms: ["Instagram"],
+    });
     expect(meta.headlines.some((h) => h.includes("UJI") || h.includes("RITUAL") || h.includes("FOCUS"))).toBe(true);
     expect(meta.badge).toContain("FIRST HARVEST");
   });

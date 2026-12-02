@@ -964,7 +964,7 @@ export function CampaignWorkspace() {
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-black/[0.08] bg-white px-5 py-2.5 text-xs font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50"
                   >
                     <Sparkles className="h-4 w-4 text-[#0071E3]" />
-                    <span>Quick Demo (LumaDrop)</span>
+                    <span>Quick Demo (Aether Pods Pro)</span>
                   </button>
 
                   <button

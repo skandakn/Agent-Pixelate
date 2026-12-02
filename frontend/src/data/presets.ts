@@ -24,21 +24,6 @@ import {
 
 export const DEMO_PRESETS: DemoPreset[] = [
   {
-    id: "eco-hydration",
-    label: "Eco-Smart Hydration Bottle",
-    tagline: "UV-C self-cleaning smart flask",
-    accentHex: "#06B6D4",
-    brief: {
-      productName: "LumaDrop Hydro",
-      productDescription:
-        "Self-cleaning UV-C smart insulated water bottle crafted from 100% recycled ocean-bound titanium. Features an ambient LED hydration glow ring, 24-hour cold lock, and zero-plastic filtration synced to your daily recovery goals.",
-      targetAudience:
-        "Eco-conscious urban athletes, remote founders, and wellness-driven Gen Z & Millennial commuters",
-      brandTone: "Minimalist",
-      platforms: ["Instagram", "LinkedIn", "Meta Ads"],
-    },
-  },
-  {
     id: "ai-earbuds",
     label: "AI Noise-Canceling Earbuds",
     tagline: "Adaptive neural acoustic pods",
@@ -50,21 +35,6 @@ export const DEMO_PRESETS: DemoPreset[] = [
       targetAudience:
         "Creative directors, deep-work software engineers, frequent flyers, and audiophile creators",
       brandTone: "Bold",
-      platforms: ["Instagram", "LinkedIn", "Meta Ads"],
-    },
-  },
-  {
-    id: "artisanal-matcha",
-    label: "Artisanal Matcha Subscription",
-    tagline: "First-harvest Uji ceremonial tins",
-    accentHex: "#10B981",
-    brief: {
-      productName: "Kuroha Ceremonial",
-      productDescription:
-        "Single-cultivar first-harvest Uji matcha stone-milled to order in Kyoto and nitrogen-sealed within 24 hours. Delivered monthly with tasting notes, bamboo whisk care rituals, and jitter-free L-theanine focus.",
-      targetAudience:
-        "Specialty coffee converts, design-minded wellness rituals seekers, and luxury lifestyle subscribers",
-      brandTone: "Luxury",
       platforms: ["Instagram", "LinkedIn", "Meta Ads"],
     },
   },
