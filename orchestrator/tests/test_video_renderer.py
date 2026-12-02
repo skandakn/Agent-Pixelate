@@ -145,7 +145,7 @@ def test_synthesize_voiceover_audio_bytes_offline_fallback():
 @pytest.mark.asyncio
 async def test_async_stream_edge_tts_collects_audio_chunks():
     class _FakeCommunicate:
-        def __init__(self, text: str, voice: str, rate: str = "+0%") -> None:
+        def __init__(self, text: str, voice: str, rate: str = "+0%", **kwargs) -> None:
             self.text = text
             self.voice = voice
             self.rate = rate

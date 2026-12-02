@@ -385,16 +385,16 @@ export function VideoStudioPlayer({
             /david|andrew|guy|male|mark/i.test(v.name)
           );
           if (male) utter.voice = male;
-          utter.pitch = 0.95;
+          utter.pitch = 1.04;
         } else {
           const female = voices.find((v) =>
             /zira|aria|jenny|samantha|female/i.test(v.name)
           );
           if (female) utter.voice = female;
-          utter.pitch = 1.05;
+          utter.pitch = 1.1;
         }
 
-        utter.rate = playbackSpeed;
+        utter.rate = Math.min(1.05, Math.max(0.92, playbackSpeed * 0.98));
         utter.volume = volume;
         utter.onend = () => {
           setIsAuditioning(false);
@@ -1356,13 +1356,13 @@ export function VideoStudioPlayer({
         {/* Clean Commercial Broadcast Top Header (no fake social counters/chrome) */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#16161C] px-4 py-2.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-[#FF0000] to-[#FF4E50] text-white shadow-md">
-              <Play className="h-4 w-4 fill-white" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981] text-black shadow-md">
+              <Play className="h-4 w-4 fill-black" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold text-sm text-white">
-                  {brief.productName.trim() || "Agent Pixelate"} — Commercial Studio
+                  {brief.productName.trim() || "Agent Pixelate"} — Video Studio
                 </span>
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#10B981] text-[9px] font-black text-black">
                   ✓
@@ -1426,6 +1426,22 @@ export function VideoStudioPlayer({
               {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
               <span>{isMuted ? "Unmute" : "Audio On"}</span>
             </button>
+
+            {activeVideo ? (
+              <a
+                href={activeVideo.videoUrl}
+                download={`${(brief.productName || "pixelate").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeVideo.aspectRatio.replace(":", "x")}.mp4`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-3 py-1 text-xs font-semibold text-black shadow-sm transition hover:bg-[#34D399]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download MP4</span>
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/60">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Preparing MP4...</span>
+              </span>
+            )}
           </div>
         </div>
 

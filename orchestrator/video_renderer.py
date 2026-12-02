@@ -708,11 +708,11 @@ def _find_ffmpeg_binary() -> str | None:
         return None
 
 
-async def _stream_edge_tts_bytes(clean_script: str, edge_voice: str, rate: str = "+0%") -> bytes:
-    """Collect MP3 audio chunks from edge-tts Communicate stream."""
+async def _stream_edge_tts_bytes(clean_script: str, edge_voice: str, rate: str = "+2%") -> bytes:
+    """Collect MP3 audio chunks from edge-tts Communicate stream with a light, friendly tone."""
     import edge_tts  # type: ignore[import-untyped]
 
-    communicate = edge_tts.Communicate(clean_script, edge_voice, rate=rate)
+    communicate = edge_tts.Communicate(clean_script, edge_voice, rate=rate, pitch="+3Hz")
     chunks: list[bytes] = []
     async for chunk in communicate.stream():
         if chunk.get("type") == "audio" and chunk.get("data"):
@@ -2452,19 +2452,6 @@ def _render_frame(
             accent_rgb=accent_rgb,
             is_vertical=is_vertical,
         )
-
-    # 4d. YouTube Ad Chrome & Scrub Bar
-    _draw_youtube_ad_chrome_overlay(
-        overlay,
-        t=t,
-        duration=duration,
-        width=width,
-        height=height,
-        pad=pad,
-        fonts=fonts,
-        spec=spec,
-        accent_rgb=accent_rgb,
-    )
 
     # 5. Bottom Progress Timeline Bar + Beat Notch Markers
     bar_y = height - pad - 14
