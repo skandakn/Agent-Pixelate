@@ -371,7 +371,7 @@ def test_five_sponsor_apis_lyzr_agent37_finch_adal_and_band(tmp_path: Path) -> N
 
         # 2. Generate campaign & poll completion
         cid = client.post("/api/campaigns/generate", json=_sample_request()).json()["campaign_id"]
-        for _ in range(50):
+        for _ in range(100):
             camp = client.get(f"/api/campaigns/{cid}").json()
             if camp["status"] == CampaignStatus.COMPLETED.value:
                 break

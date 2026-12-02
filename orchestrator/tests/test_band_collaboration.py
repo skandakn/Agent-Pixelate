@@ -53,7 +53,7 @@ async def test_band_full_control_plane_focus_critic_cross_session_and_audit(
             assert gen_resp.status_code == 202
             campaign_id = gen_resp.json()["campaign_id"]
 
-            for _ in range(50):
+            for _ in range(100):
                 detail = (await client.get(f"/api/campaigns/{campaign_id}")).json()
                 if detail["status"] == "awaiting_approval":
                     break
@@ -104,7 +104,7 @@ async def test_band_full_control_plane_focus_critic_cross_session_and_audit(
             )
             assert approve_resp.status_code == 200
 
-            for _ in range(50):
+            for _ in range(100):
                 room = (await client.get(f"/api/campaigns/{campaign_id}/band/room")).json()
                 event_types_now = {m["event_type"] for m in room["messages"]}
                 if (

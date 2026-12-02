@@ -241,7 +241,15 @@ def test_auto_render_video_triggers_on_copy_completion_when_enabled(tmp_path: Pa
         async def _fake_bg_pipeline(**kwargs):
             return None
 
+        async def _no_net_photo(*args, **kwargs):
+            return None
+
+        async def _no_net_gemini(*args, **kwargs):
+            return None
+
         monkeypatch.setattr(coord, "_render_background_video", _fake_bg_pipeline)
+        monkeypatch.setattr(coord, "_get_product_photo_bytes", _no_net_photo)
+        monkeypatch.setattr(coord, "_gemini_generate_json", _no_net_gemini)
 
         gen = client.post(
             "/api/campaigns/generate",
