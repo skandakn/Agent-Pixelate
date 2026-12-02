@@ -56,16 +56,12 @@ try:
     from agents.copy_humanizer import (
         EXPANDED_BANNED_CLICHES as BANNED_CLICHES,
         clean_ai_slop,
-        detect_hook_formula,
-        is_instagram_fold_safe,
         score_human_copy,
     )
 except ImportError:  # pragma: no cover - direct agents package import fallback
     from copy_humanizer import (
         EXPANDED_BANNED_CLICHES as BANNED_CLICHES,
         clean_ai_slop,
-        detect_hook_formula,
-        is_instagram_fold_safe,
         score_human_copy,
     )
 
