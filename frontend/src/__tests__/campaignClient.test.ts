@@ -1,8 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { buildSimulatedCampaignAssets, CUSTOM_STARTER_TEMPLATES, DEMO_PRESETS } from "@/data/presets";
 import {
   adaptBackendCampaignToAssets,
   buildSimulatedSponsorTelemetry,
+  launchCampaignSession,
+  pingOrchestratorHealth,
 } from "@/lib/campaignClient";
 
 describe("campaignClient & Asset Builders", () => {
@@ -105,5 +107,59 @@ describe("campaignClient & Asset Builders", () => {
     expect(hero.tagline).toBe("12-Second PR Reviews Without Drift.");
     expect(hero.ctaText).toBe("DEPLOY WORKFLOW →");
     expect(hero.headline).not.toContain("SILENCE THE CITY");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("pings orchestrator health and recovers from transient 503 + blocked WebSocket without falling back to Mock Mode", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ detail: "warming up" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({
+          campaign_id: "camp_retry_ok",
+          ws_url: "/ws/campaign/camp_retry_ok",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("WebSocket", function BlockedWs() {
+      throw new Error("WebSocket blocked by proxy");
+    });
+
+    const healthy = await pingOrchestratorHealth();
+    expect(healthy).toBe(true);
+
+    const aetherBrief = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-saas")!.brief;
+    const modes: Array<{ mode: string; notice?: string }> = [];
+    const ids: string[] = [];
+
+    const controller = launchCampaignSession(aetherBrief, false, {
+      onCampaignId: (id) => ids.push(id),
+      onModeResolved: (mode, notice) => modes.push({ mode, notice }),
+      onEvent: () => {},
+      onPartialAssets: () => {},
+      onComplete: () => {},
+      onError: () => {},
+    });
+
+    await new Promise((r) => setTimeout(r, 1500));
+    controller.cancel();
+
+    expect(ids).toEqual(["camp_retry_ok"]);
+    expect(modes[0]).toEqual({ mode: "live", notice: undefined });
   });
 });

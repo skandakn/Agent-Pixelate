@@ -28,7 +28,7 @@ services:
       - key: GEMINI_TEXT_MODEL
         value: gemini-2.5-flash
       - key: GEMINI_IMAGE_MODEL
-        value: imagen-3.0-generate-002
+        value: gemini-2.5-flash-image
       - key: IMAGE_PROVIDER
         value: auto
       - key: CORS_ORIGINS

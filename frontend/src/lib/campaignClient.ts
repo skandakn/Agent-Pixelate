@@ -36,6 +36,8 @@ import { buildSimulatedCampaignAssets } from "@/data/presets";
 import { getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/productImagery";
 import { PosterTheme } from "@/types/campaign";
 
+let discoveredApiBase: string | null = null;
+
 function resolveBackendEndpoints(): { apiBase: string; wsBase: string } {
   const envApi = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
   const envWs = process.env.NEXT_PUBLIC_WS_BASE_URL?.replace(/\/$/, "");
@@ -45,6 +47,13 @@ function resolveBackendEndpoints(): { apiBase: string; wsBase: string } {
       envWs ||
       envApi.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
     return { apiBase: envApi, wsBase: derivedWs };
+  }
+
+  if (discoveredApiBase) {
+    const derivedWs =
+      envWs ||
+      discoveredApiBase.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+    return { apiBase: discoveredApiBase, wsBase: derivedWs };
   }
 
   if (typeof window !== "undefined") {
@@ -71,6 +80,53 @@ function resolveBackendEndpoints(): { apiBase: string; wsBase: string } {
     apiBase: "http://localhost:8000",
     wsBase: envWs || "ws://localhost:8000",
   };
+}
+
+/**
+ * Probe the orchestrator `/health` endpoint to wake cold-started containers
+ * (e.g., Render) and discover active local backend ports during Next.js dev.
+ */
+export async function pingOrchestratorHealth(): Promise<boolean> {
+  const { apiBase } = resolveBackendEndpoints();
+  const candidates = [apiBase];
+
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1") &&
+    window.location.port === "3000"
+  ) {
+    for (const localAlt of [
+      "http://localhost:8000",
+      "http://127.0.0.1:8000",
+      "http://127.0.0.1:8011",
+      "http://127.0.0.1:8012",
+    ]) {
+      if (!candidates.includes(localAlt)) {
+        candidates.push(localAlt);
+      }
+    }
+  }
+
+  for (const candidate of candidates) {
+    const controller = new AbortController();
+    const timeoutMs = candidate === apiBase ? 20000 : 1800;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${candidate}/health`, {
+        method: "GET",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        discoveredApiBase = candidate;
+        return true;
+      }
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+  return false;
 }
 
 export interface StreamCallbacks {
@@ -709,13 +765,15 @@ export function launchCampaignSession(
     );
   }
 
-  const { apiBase, wsBase } = resolveBackendEndpoints();
+  const initialEndpoints = resolveBackendEndpoints();
+  let activeApiBase = initialEndpoints.apiBase;
+  let activeWsBase = initialEndpoints.wsBase;
   let activeSocket: WebSocket | null = null;
   let fallbackController: CampaignSessionController | null = null;
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   let cancelled = false;
   let completed = false;
-  const abortController = new AbortController();
+  let currentAbortController: AbortController | null = null;
 
   const stopPolling = () => {
     if (pollInterval) {
@@ -746,10 +804,10 @@ export function launchCampaignSession(
   ) => {
     if (cancelled) return;
     try {
-      const res = await fetch(`${apiBase}/api/campaigns/${campaignId}`);
+      const res = await fetch(`${activeApiBase}/api/campaigns/${campaignId}`);
       if (!res.ok) return;
       const detail = (await res.json()) as BackendCampaignResponse;
-      const adapted = adaptBackendCampaignToAssets(detail, brief, apiBase);
+      const adapted = adaptBackendCampaignToAssets(detail, brief, activeApiBase);
 
       if (detail.visual_output) {
         callbacks.onPartialAssets({
@@ -809,33 +867,73 @@ export function launchCampaignSession(
   };
 
   (async () => {
+    const requestPayload = JSON.stringify({
+      brand_name: brief.productName.trim(),
+      product_description:
+        brief.productDescription.trim().length >= 5
+          ? brief.productDescription.trim()
+          : `${brief.productName.trim()} marketing campaign`,
+      target_audience:
+        brief.targetAudience.trim().length >= 2
+          ? brief.targetAudience.trim()
+          : "Modern digital consumers",
+      brand_tone: brief.brandTone,
+      platforms: brief.platforms.map((p) =>
+        p.toLowerCase().replace(/\s+/g, "_")
+      ),
+      num_concepts: 3,
+      metadata: {
+        require_handoff_approval: Boolean(brief.requireHandoffApproval),
+      },
+    });
+
+    const postGenerateWithRetry = async (): Promise<Response> => {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (cancelled) {
+          throw new Error("Campaign launch cancelled.");
+        }
+        const ctrl = new AbortController();
+        currentAbortController = ctrl;
+        const timeout = setTimeout(() => ctrl.abort(), 35000);
+        try {
+          const resp = await fetch(`${activeApiBase}/api/campaigns/generate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: requestPayload,
+          });
+          clearTimeout(timeout);
+          if (
+            (resp.status === 502 || resp.status === 503 || resp.status === 504) &&
+            attempt === 0 &&
+            !cancelled
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            continue;
+          }
+          return resp;
+        } catch (err) {
+          clearTimeout(timeout);
+          lastError = err;
+          if (attempt === 0 && !cancelled) {
+            const foundAlive = await pingOrchestratorHealth();
+            if (foundAlive) {
+              const updated = resolveBackendEndpoints();
+              activeApiBase = updated.apiBase;
+              activeWsBase = updated.wsBase;
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            continue;
+          }
+        }
+      }
+      throw lastError ?? new Error("Orchestrator API unreachable.");
+    };
+
     try {
-      const timeout = setTimeout(() => abortController.abort(), 12000);
-      const response = await fetch(`${apiBase}/api/campaigns/generate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: abortController.signal,
-        body: JSON.stringify({
-          brand_name: brief.productName.trim(),
-          product_description:
-            brief.productDescription.trim().length >= 5
-              ? brief.productDescription.trim()
-              : `${brief.productName.trim()} marketing campaign`,
-          target_audience:
-            brief.targetAudience.trim().length >= 2
-              ? brief.targetAudience.trim()
-              : "Modern digital consumers",
-          brand_tone: brief.brandTone,
-          platforms: brief.platforms.map((p) =>
-            p.toLowerCase().replace(/\s+/g, "_")
-          ),
-          num_concepts: 3,
-          metadata: {
-            require_handoff_approval: Boolean(brief.requireHandoffApproval),
-          },
-        }),
-      });
-      clearTimeout(timeout);
+      const response = await postGenerateWithRetry();
 
       if (!response.ok) {
         triggerFallback(
@@ -871,13 +969,6 @@ export function launchCampaignSession(
         message: `Submitted "${brief.productName}" to Pixelate Orchestrator (${campaignId}).`,
       });
 
-      const wsTarget = data.ws_url?.startsWith("ws")
-        ? data.ws_url
-        : `${wsBase}${data.ws_url || `/ws/campaign/${campaignId}`}`;
-
-      const ws = new WebSocket(wsTarget);
-      activeSocket = ws;
-
       const seenEventIds = new Set<string>();
       const streamedCreatives: VisualCreative[] = [];
       let wsConnected = false;
@@ -887,153 +978,164 @@ export function launchCampaignSession(
         void hydrateFromBackend(campaignId, true);
       }, 600);
 
-      ws.onopen = () => {
-        wsConnected = true;
-      };
+      const wsTarget = data.ws_url?.startsWith("ws")
+        ? data.ws_url
+        : `${activeWsBase}${data.ws_url || `/ws/campaign/${campaignId}`}`;
 
-      ws.onmessage = (msg) => {
-        if (cancelled) return;
-        try {
-          const parsed = JSON.parse(msg.data as string) as Record<
-            string,
-            unknown
-          >;
-          const eventTypeRaw = String(
-            parsed.event_type || parsed.type || "agent_thinking"
-          );
-          if (eventTypeRaw === "heartbeat" || eventTypeRaw === "pong") {
-            return;
-          }
+      try {
+        const ws = new WebSocket(wsTarget);
+        activeSocket = ws;
 
-          const eventId = String(parsed.event_id || parsed.id || makeId("evt"));
-          if (seenEventIds.has(eventId)) return;
-          seenEventIds.add(eventId);
+        ws.onopen = () => {
+          wsConnected = true;
+        };
 
-          const senderRaw = String(parsed.sender || parsed.agent || "system");
-          const mentions = Array.isArray(parsed.mentions)
-            ? parsed.mentions.map(String)
-            : [];
-
-          const sender = mapBackendSender(senderRaw);
-          const stage = mapBackendStage(eventTypeRaw, senderRaw, mentions);
-
-          const uiType: AgentEvent["type"] =
-            stage === "context_handoff"
-              ? "handoff"
-              : eventTypeRaw === "campaign_completed"
-                ? "complete"
-                : eventTypeRaw === "agent_error"
-                  ? "error"
-                  : eventTypeRaw === "asset_generated" ||
-                    eventTypeRaw === "visual_completed" ||
-                    eventTypeRaw === "copy_completed"
-                    ? "asset_ready"
-                    : eventTypeRaw === "agent_thinking"
-                      ? "thought"
-                      : "status";
-
-          callbacks.onEvent({
-            id: eventId,
-            campaignId,
-            timestamp: String(parsed.timestamp || new Date().toISOString()),
-            stage,
-            sender,
-            type: uiType,
-            title: mapBackendEventTitle(eventTypeRaw, sender),
-            message: String(
-              parsed.message ||
-              parsed.thought ||
-              "Processing multi-agent step..."
-            ),
-          });
-
-          if (eventTypeRaw === "asset_generated") {
-            const payload = (parsed.payload || {}) as Record<string, unknown>;
-            const rawAsset = (payload.asset || parsed.asset) as BackendVisualAsset | undefined;
-            const isVideoAsset = Boolean(
-              rawAsset &&
-                (rawAsset.mime_type?.startsWith("video/") ||
-                  rawAsset.asset_url.toLowerCase().endsWith(".mp4"))
+        ws.onmessage = (msg) => {
+          if (cancelled) return;
+          try {
+            const parsed = JSON.parse(msg.data as string) as Record<
+              string,
+              unknown
+            >;
+            const eventTypeRaw = String(
+              parsed.event_type || parsed.type || "agent_thinking"
             );
-            if (rawAsset && rawAsset.asset_url && !isVideoAsset) {
-              const resolvedUrl = rawAsset.asset_url.startsWith("http")
-                ? rawAsset.asset_url
-                : `${apiBase}${rawAsset.asset_url.startsWith("/") ? "" : "/"}${rawAsset.asset_url}`;
-              const platform = formatPlatformLabel(rawAsset.platform || "Instagram");
-              const posterMeta = getPosterMetadataForBrief(brief);
-              const idx = streamedCreatives.length;
-              const themes: PosterTheme[] = ["billboard", "swiss", "luxury", "cyber"];
-
-              const newCreative: VisualCreative = {
-                id: rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
-                title: rawAsset.title || `${brief.productName} — Launch Key Visual`,
-                subtitle: `${platform} Concept · Commercial Ad Poster`,
-                format: `${rawAsset.aspect_ratio || "4:5"} Commercial Poster`,
-                aspectRatio: normalizeAspect(rawAsset.aspect_ratio),
-                platform,
-                imageUrl: resolvedUrl,
-                options: buildVisualOptionsWithPrimary(
-                  rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
-                  resolvedUrl,
-                  rawAsset.prompt_used,
-                  getProductVisualOptions(brief, campaignId)
-                ),
-                headline: posterMeta.headlines[idx % posterMeta.headlines.length],
-                tagline: posterMeta.tagline,
-                badge: posterMeta.badge,
-                ctaText: posterMeta.ctaText,
-                features: posterMeta.features,
-                posterTheme: themes[idx % themes.length],
-                lighting: "Studio dual-axis commercial rim lighting",
-                composition: "Commercial advertising poster hierarchy with kicker badge & feature pills",
-                artNote: rawAsset.prompt_used || "Commercial advertising poster layout with dynamic typography",
-                promptSummary: rawAsset.prompt_used || `${brief.brandTone} commercial poster for ${brief.productName}`,
-              };
-
-              const existingIdx = streamedCreatives.findIndex((c) => c.id === newCreative.id);
-              if (existingIdx >= 0) {
-                streamedCreatives[existingIdx] = newCreative;
-              } else {
-                streamedCreatives.push(newCreative);
-              }
-
-              callbacks.onPartialAssets({
-                creatives: [...streamedCreatives],
-              });
+            if (eventTypeRaw === "heartbeat" || eventTypeRaw === "pong") {
+              return;
             }
-            void hydrateFromBackend(campaignId, false);
-          } else if (
-            eventTypeRaw === "visual_completed" ||
-            eventTypeRaw === "copy_completed"
-          ) {
-            void hydrateFromBackend(campaignId, false);
-          }
 
-          if (eventTypeRaw === "campaign_completed") {
+            const eventId = String(parsed.event_id || parsed.id || makeId("evt"));
+            if (seenEventIds.has(eventId)) return;
+            seenEventIds.add(eventId);
+
+            const senderRaw = String(parsed.sender || parsed.agent || "system");
+            const mentions = Array.isArray(parsed.mentions)
+              ? parsed.mentions.map(String)
+              : [];
+
+            const sender = mapBackendSender(senderRaw);
+            const stage = mapBackendStage(eventTypeRaw, senderRaw, mentions);
+
+            const uiType: AgentEvent["type"] =
+              stage === "context_handoff"
+                ? "handoff"
+                : eventTypeRaw === "campaign_completed"
+                  ? "complete"
+                  : eventTypeRaw === "agent_error"
+                    ? "error"
+                    : eventTypeRaw === "asset_generated" ||
+                      eventTypeRaw === "visual_completed" ||
+                      eventTypeRaw === "copy_completed"
+                      ? "asset_ready"
+                      : eventTypeRaw === "agent_thinking"
+                        ? "thought"
+                        : "status";
+
+            callbacks.onEvent({
+              id: eventId,
+              campaignId,
+              timestamp: String(parsed.timestamp || new Date().toISOString()),
+              stage,
+              sender,
+              type: uiType,
+              title: mapBackendEventTitle(eventTypeRaw, sender),
+              message: String(
+                parsed.message ||
+                parsed.thought ||
+                "Processing multi-agent step..."
+              ),
+            });
+
+            if (eventTypeRaw === "asset_generated") {
+              const payload = (parsed.payload || {}) as Record<string, unknown>;
+              const rawAsset = (payload.asset || parsed.asset) as BackendVisualAsset | undefined;
+              const isVideoAsset = Boolean(
+                rawAsset &&
+                  (rawAsset.mime_type?.startsWith("video/") ||
+                    rawAsset.asset_url.toLowerCase().endsWith(".mp4"))
+              );
+              if (rawAsset && rawAsset.asset_url && !isVideoAsset) {
+                const resolvedUrl = rawAsset.asset_url.startsWith("http")
+                  ? rawAsset.asset_url
+                  : `${activeApiBase}${rawAsset.asset_url.startsWith("/") ? "" : "/"}${rawAsset.asset_url}`;
+                const platform = formatPlatformLabel(rawAsset.platform || "Instagram");
+                const posterMeta = getPosterMetadataForBrief(brief);
+                const idx = streamedCreatives.length;
+                const themes: PosterTheme[] = ["billboard", "swiss", "luxury", "cyber"];
+
+                const newCreative: VisualCreative = {
+                  id: rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
+                  title: rawAsset.title || `${brief.productName} — Launch Key Visual`,
+                  subtitle: `${platform} Concept · Commercial Ad Poster`,
+                  format: `${rawAsset.aspect_ratio || "4:5"} Commercial Poster`,
+                  aspectRatio: normalizeAspect(rawAsset.aspect_ratio),
+                  platform,
+                  imageUrl: resolvedUrl,
+                  options: buildVisualOptionsWithPrimary(
+                    rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
+                    resolvedUrl,
+                    rawAsset.prompt_used,
+                    getProductVisualOptions(brief, campaignId)
+                  ),
+                  headline: posterMeta.headlines[idx % posterMeta.headlines.length],
+                  tagline: posterMeta.tagline,
+                  badge: posterMeta.badge,
+                  ctaText: posterMeta.ctaText,
+                  features: posterMeta.features,
+                  posterTheme: themes[idx % themes.length],
+                  lighting: "Studio dual-axis commercial rim lighting",
+                  composition: "Commercial advertising poster hierarchy with kicker badge & feature pills",
+                  artNote: rawAsset.prompt_used || "Commercial advertising poster layout with dynamic typography",
+                  promptSummary: rawAsset.prompt_used || `${brief.brandTone} commercial poster for ${brief.productName}`,
+                };
+
+                const existingIdx = streamedCreatives.findIndex((c) => c.id === newCreative.id);
+                if (existingIdx >= 0) {
+                  streamedCreatives[existingIdx] = newCreative;
+                } else {
+                  streamedCreatives.push(newCreative);
+                }
+
+                callbacks.onPartialAssets({
+                  creatives: [...streamedCreatives],
+                });
+              }
+              void hydrateFromBackend(campaignId, false);
+            } else if (
+              eventTypeRaw === "visual_completed" ||
+              eventTypeRaw === "copy_completed"
+            ) {
+              void hydrateFromBackend(campaignId, false);
+            }
+
+            if (eventTypeRaw === "campaign_completed") {
+              void hydrateFromBackend(campaignId, true);
+            }
+
+            if (eventTypeRaw === "agent_error") {
+              stopPolling();
+              callbacks.onError(String(parsed.message || "Agent execution error"));
+            }
+          } catch {
+            // Ignore non-JSON frames
+          }
+        };
+
+        ws.onerror = () => {
+          // Keep REST polling active; if campaign already started on backend, polling will hydrate it!
+          if (!wsConnected && !completed) {
             void hydrateFromBackend(campaignId, true);
           }
+        };
 
-          if (eventTypeRaw === "agent_error") {
-            stopPolling();
-            callbacks.onError(String(parsed.message || "Agent execution error"));
+        ws.onclose = () => {
+          if (!completed && !cancelled) {
+            void hydrateFromBackend(campaignId, true);
           }
-        } catch {
-          // Ignore non-JSON frames
-        }
-      };
-
-      ws.onerror = () => {
-        // Keep REST polling active; if campaign already started on backend, polling will hydrate it!
-        if (!wsConnected && !completed) {
-          void hydrateFromBackend(campaignId, true);
-        }
-      };
-
-      ws.onclose = () => {
-        if (!completed && !cancelled) {
-          void hydrateFromBackend(campaignId, true);
-        }
-      };
+        };
+      } catch {
+        // WebSocket blocked or unavailable; background REST poll keeps live campaign synchronized.
+      }
     } catch {
       triggerFallback(
         "Orchestrator API unreachable — running seamless Mock Studio Mode."
@@ -1045,7 +1147,7 @@ export function launchCampaignSession(
     cancel: () => {
       cancelled = true;
       stopPolling();
-      abortController.abort();
+      currentAbortController?.abort();
       if (activeSocket) {
         try {
           activeSocket.close();

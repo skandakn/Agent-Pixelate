@@ -48,6 +48,7 @@ import {
   launchCampaignSession,
   patchBandGovernance,
   pinBandRoomMemory,
+  pingOrchestratorHealth,
   promoteBandMemoryToBrand,
   requestCustomVideoCut,
   runBandCriticAudit,
@@ -201,6 +202,22 @@ export function CampaignWorkspace() {
   const [isAnalyzingLyzr, setIsAnalyzingLyzr] = useState(false);
 
   const controllerRef = useRef<CampaignSessionController | null>(null);
+
+  useEffect(() => {
+    if (!preferMockMode) {
+      let active = true;
+      void pingOrchestratorHealth().then((reachable) => {
+        if (active && reachable) {
+          setResolvedMode("live");
+          setMode("live", null);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [preferMockMode, setMode]);
 
   useEffect(() => {
     return () => {
