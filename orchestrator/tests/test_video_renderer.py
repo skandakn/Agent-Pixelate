@@ -15,8 +15,10 @@ from orchestrator.video_renderer import (
     synthesize_voiceover_audio_bytes,
     _stream_edge_tts_bytes,
     _draw_character_host_overlay,
+    _draw_stickman_stage_presenter,
     _draw_youtube_ad_chrome_overlay,
     _load_font,
+    solve_two_bone_ik,
 )
 
 
@@ -159,3 +161,41 @@ async def test_async_stream_edge_tts_collects_audio_chunks():
     with patch.dict(sys.modules, {"edge_tts": fake_mod}):
         out = await _stream_edge_tts_bytes("Hello Studio", "en-US-AriaNeural", rate="+10%")
     assert out == b"ID3chunk1chunk2"
+
+
+def test_stickman_ik_solver_and_stage_presenter_overlay():
+    import math
+
+    joint, end = solve_two_bone_ik(100.0, 100.0, 145.0, 130.0, 40.0, 40.0, invert_bend=False)
+    assert math.isclose(math.hypot(joint[0] - 100.0, joint[1] - 100.0), 40.0, abs_tol=0.2)
+    assert math.isclose(math.hypot(end[0] - joint[0], end[1] - joint[1]), 40.0, abs_tol=0.2)
+
+    img = Image.new("RGBA", (960, 540), (10, 12, 18, 255))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for beat_t in (0.6, 3.2, 5.5, 7.6):
+        _draw_stickman_stage_presenter(
+            draw,
+            t=beat_t,
+            duration=8.0,
+            width=960,
+            height=540,
+            avatar="maya",
+            accent_rgb=(16, 185, 129),
+            primary_rgb=(6, 182, 212),
+            is_light_ground=False,
+            is_vertical=False,
+            point_target=(700.0, 260.0),
+        )
+    # Pixels in the center presenter region must be non-background after Stickman draw
+    center_crop = img.crop((420, 220, 560, 440))
+    assert center_crop.getbbox() is not None
+
+
+def test_threejs_stickman_explainer_skill_loads():
+    from agents.skill_loader import FinchSkillLoader
+
+    loader = FinchSkillLoader()
+    skill = loader.load("threejs_stickman_explainer")
+    assert skill.provider == "finchtech.ai"
+    assert "solveTwoBoneIK" in skill.body_markdown
+

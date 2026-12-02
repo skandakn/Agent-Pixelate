@@ -1529,6 +1529,213 @@ def _draw_character_host_overlay(
         overlay.rectangle((vu_x + i * 6, vu_y - bar_h // 2, vu_x + i * 6 + 3, vu_y + bar_h // 2), fill=(*accent_rgb, 230))
 
 
+def solve_two_bone_ik(
+    origin_x: float,
+    origin_y: float,
+    target_x: float,
+    target_y: float,
+    len1: float,
+    len2: float,
+    invert_bend: bool = False,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Analytical 2-bone inverse kinematics solver using the Law of Cosines."""
+    dx = target_x - origin_x
+    dy = target_y - origin_y
+    dist = math.hypot(dx, dy)
+    if dist < 1e-4:
+        dx, dy, dist = 1.0, 0.0, 1.0
+
+    max_reach = max(0.5, len1 + len2 - 0.5)
+    min_reach = abs(len1 - len2) + 0.5
+    if dist > max_reach:
+        dx *= max_reach / dist
+        dy *= max_reach / dist
+        dist = max_reach
+    elif dist < min_reach:
+        dx *= min_reach / dist
+        dy *= min_reach / dist
+        dist = min_reach
+
+    cos_angle = max(-1.0, min(1.0, (dist * dist + len1 * len1 - len2 * len2) / (2.0 * dist * len1)))
+    alpha = math.acos(cos_angle)
+    base_angle = math.atan2(dy, dx)
+    joint_angle = base_angle + alpha if invert_bend else base_angle - alpha
+
+    jx = origin_x + len1 * math.cos(joint_angle)
+    jy = origin_y + len1 * math.sin(joint_angle)
+    return (jx, jy), (origin_x + dx, origin_y + dy)
+
+
+def _draw_stickman_stage_presenter(
+    overlay: ImageDraw.ImageDraw,
+    *,
+    t: float,
+    duration: float,
+    width: int,
+    height: int,
+    avatar: str,
+    accent_rgb: tuple[int, int, int],
+    primary_rgb: tuple[int, int, int],
+    is_light_ground: bool,
+    is_vertical: bool,
+    point_target: tuple[float, float],
+) -> None:
+    """Render an articulated 2-bone IK Stickman presenter explaining the product on the 3D stage."""
+    progress = _clamp01(t / max(0.1, duration))
+    beat_idx = min(3, int(progress * 4.0))
+    beat_prog = _clamp01(progress * 4.0 - beat_idx)
+    scale = (height / 960.0) * 0.78 if is_vertical else (height / 540.0) * 0.86
+
+    ground_y = height * (0.85 if is_vertical else 0.78)
+    home_x = width * (0.16 if is_vertical else (0.16 if beat_idx == 3 else 0.525))
+    if beat_idx == 0 and not is_vertical:
+        walk_frac = _clamp01(beat_prog / 0.55)
+        root_x = (width * 0.44) + (home_x - width * 0.44) * ease_soft_land(walk_frac)
+        is_walking = beat_prog < 0.55
+    else:
+        root_x = home_x
+        is_walking = False
+
+    jump_lift = 0.0
+    if beat_idx == 3:
+        hop_phase = _clamp01((beat_prog - 0.1) / 0.55)
+        jump_lift = math.sin(hop_phase * math.pi) * (24.0 * scale)
+
+    stride = t * 11.0
+    walk_bob = abs(math.sin(stride)) * 5.0 * scale if is_walking else 0.0
+    idle_breath = math.sin(t * 4.5) * 2.5 * scale
+
+    torso_len = 56.0 * scale
+    thigh_len = 32.0 * scale
+    shin_len = 32.0 * scale
+    upper_arm = 27.0 * scale
+    lower_arm = 27.0 * scale
+    head_r = 16.0 * scale
+
+    hip_x = root_x
+    hip_y = ground_y - (thigh_len + shin_len - 5.0 * scale) - walk_bob - jump_lift
+    lean_x = 8.0 * scale if is_walking else (5.0 * scale if beat_idx in (1, 2) else -3.0 * scale)
+    sh_x = hip_x + lean_x
+    sh_y = hip_y - torso_len + idle_breath
+    hx = sh_x + lean_x * 0.35
+    hy = sh_y - head_r - 6.0 * scale
+
+    # Contact Shadow Ellipse
+    sh_scale = _clamp01(1.0 - jump_lift / 65.0)
+    overlay.ellipse(
+        (
+            root_x - 24 * scale * sh_scale,
+            ground_y - 3 * scale,
+            root_x + 24 * scale * sh_scale,
+            ground_y + 5 * scale * sh_scale,
+        ),
+        fill=(15, 23, 42, 70) if is_light_ground else (0, 0, 0, 145),
+    )
+
+    # Feet IK Targets
+    if is_walking:
+        lf_t = (root_x + math.sin(stride) * 24 * scale, ground_y - max(0.0, math.cos(stride) * 18 * scale))
+        rf_t = (root_x + math.sin(stride + math.pi) * 24 * scale, ground_y - max(0.0, math.cos(stride + math.pi) * 18 * scale))
+    elif beat_idx == 3 and jump_lift > 3.0 * scale:
+        lf_t = (root_x - 16 * scale, ground_y - jump_lift * 0.75)
+        rf_t = (root_x + 16 * scale, ground_y - jump_lift * 0.9)
+    else:
+        lf_t = (root_x - 13 * scale, ground_y)
+        rf_t = (root_x + 14 * scale, ground_y)
+
+    l_knee, l_foot = solve_two_bone_ik(hip_x - 3 * scale, hip_y, lf_t[0], lf_t[1], thigh_len, shin_len, False)
+    r_knee, r_foot = solve_two_bone_ik(hip_x + 3 * scale, hip_y, rf_t[0], rf_t[1], thigh_len, shin_len, False)
+
+    # Arms IK Targets
+    if beat_idx == 0:
+        if is_walking:
+            bh_t = (sh_x + math.cos(stride + math.pi) * 20 * scale, sh_y + 26 * scale)
+            fh_t = (sh_x + math.cos(stride) * 20 * scale, sh_y + 26 * scale)
+        else:
+            wave = math.sin(t * 14.0) * 10 * scale
+            bh_t = (sh_x - 18 * scale, hip_y + 4 * scale)
+            fh_t = (sh_x + 30 * scale + wave * 0.4, hy - 10 * scale + wave * 0.2)
+    elif beat_idx == 1:
+        bh_t = (sh_x - 20 * scale, sh_y + 24 * scale - math.sin(t * 9.0) * 6 * scale)
+        aim_dx = point_target[0] - sh_x
+        aim_dy = point_target[1] - sh_y
+        aim_ang = math.atan2(aim_dy, aim_dx)
+        reach = min((upper_arm + lower_arm) * 0.88, max(32 * scale, math.hypot(aim_dx, aim_dy) * 0.34))
+        fh_t = (sh_x + math.cos(aim_ang) * reach, sh_y + math.sin(aim_ang) * reach)
+    elif beat_idx == 2:
+        gest = math.sin(t * 7.5) * 9 * scale
+        bh_t = (sh_x - 26 * scale, sh_y + 8 * scale - gest * 0.5)
+        fh_t = (sh_x + 38 * scale, sh_y - 6 * scale + gest)
+    else:
+        cheer = math.sin(t * 12.0) * 7 * scale
+        bh_t = (sh_x - 26 * scale, sh_y - 16 * scale + cheer)
+        fh_t = (sh_x + 34 * scale, hy - 18 * scale - cheer)
+
+    b_elb, b_hand = solve_two_bone_ik(sh_x - 2 * scale, sh_y, bh_t[0], bh_t[1], upper_arm, lower_arm, True)
+    f_elb, f_hand = solve_two_bone_ik(sh_x + 2 * scale, sh_y, fh_t[0], fh_t[1], upper_arm, lower_arm, False)
+
+    body_col = (24, 24, 27, 248) if is_light_ground else (248, 250, 252, 248)
+    rim_col = (255, 255, 255, 200) if is_light_ground else (*accent_rgb, 185)
+    w_limb = max(3, int(4.5 * scale))
+
+    def _draw_limb(p0: tuple[float, float], p1: tuple[float, float], p2: tuple[float, float]) -> None:
+        overlay.line((p0, p1, p2), fill=rim_col, width=w_limb + 3)
+        overlay.line((p0, p1, p2), fill=body_col, width=w_limb)
+
+    # Back limbs + torso + front limbs
+    _draw_limb((hip_x, hip_y), l_knee, l_foot)
+    _draw_limb((sh_x, sh_y), b_elb, b_hand)
+    _draw_limb((hip_x, hip_y), ((hip_x + sh_x) * 0.5, (hip_y + sh_y) * 0.5), (sh_x, sh_y))
+    _draw_limb((hip_x, hip_y), r_knee, r_foot)
+    _draw_limb((sh_x, sh_y), f_elb, f_hand)
+
+    # Sneakers
+    for fx, fy in (l_foot, r_foot):
+        overlay.ellipse((fx - 5 * scale, fy - 4 * scale, fx + 9 * scale, fy + 4 * scale), fill=(*accent_rgb, 240))
+
+    # Pointer Baton + Illuminated Ray during Product Proof / CTA
+    if beat_idx in (1, 3):
+        dir_ang = math.atan2(point_target[1] - f_hand[1], point_target[0] - f_hand[0]) if beat_idx == 1 else -0.85
+        wand_len = 36.0 * scale
+        tip_x = f_hand[0] + math.cos(dir_ang) * wand_len
+        tip_y = f_hand[1] + math.sin(dir_ang) * wand_len
+        overlay.line((f_hand[0], f_hand[1], tip_x, tip_y), fill=(*accent_rgb, 255), width=max(2, int(2.6 * scale)))
+        overlay.ellipse((tip_x - 4 * scale, tip_y - 4 * scale, tip_x + 4 * scale, tip_y + 4 * scale), fill=(255, 255, 255, 255))
+        if beat_idx == 1:
+            overlay.line((tip_x, tip_y, point_target[0], point_target[1]), fill=(*primary_rgb, 145), width=2)
+
+    # Head with Avatar Archetype Signature + Blinking & Speech Viseme
+    head_fill = (30, 30, 46, 250) if avatar == "pixel" else (255, 255, 255, 250)
+    overlay.ellipse((hx - head_r, hy - head_r, hx + head_r, hy + head_r), fill=head_fill, outline=(*accent_rgb, 255), width=max(2, int(2.8 * scale)))
+
+    if avatar == "maya":
+        overlay.rounded_rectangle(
+            (hx - head_r * 0.85, hy - head_r * 0.45, hx + head_r * 0.85, hy + head_r * 0.05),
+            radius=3,
+            fill=(6, 182, 212, 95),
+            outline=(*accent_rgb, 220),
+            width=1,
+        )
+    elif avatar == "leo":
+        overlay.arc((hx - head_r - 2, hy - head_r - 2, hx + head_r + 2, hy + head_r + 2), start=180, end=0, fill=(*accent_rgb, 240), width=3)
+
+    is_blinking = ((t * 1000.0) % 3600.0) < 160.0
+    eye_col = (236, 72, 153, 255) if avatar == "pixel" else (15, 23, 42, 255)
+    eye_y = hy - head_r * 0.16
+    if not is_blinking:
+        overlay.ellipse((hx - 6 * scale, eye_y - 2 * scale, hx - 2 * scale, eye_y + 2 * scale), fill=eye_col)
+        overlay.ellipse((hx + 3 * scale, eye_y - 2 * scale, hx + 7 * scale, eye_y + 2 * scale), fill=eye_col)
+
+    mouth_y = hy + head_r * 0.4
+    mouth_cycle = int((t * 1000.0 * 0.012) % 4)
+    if mouth_cycle == 0:
+        overlay.ellipse((hx - 4 * scale, mouth_y - 3 * scale, hx + 4 * scale, mouth_y + 3 * scale), fill=(185, 28, 28, 250))
+    elif mouth_cycle == 1:
+        overlay.ellipse((hx - 3 * scale, mouth_y - 3 * scale, hx + 3 * scale, mouth_y + 3 * scale), fill=(185, 28, 28, 250))
+    else:
+        overlay.line((hx - 4 * scale, mouth_y, hx + 4 * scale, mouth_y), fill=(185, 28, 28, 250), width=2)
+
+
 def _draw_youtube_ad_chrome_overlay(
     overlay: ImageDraw.ImageDraw,
     *,
@@ -2103,8 +2310,30 @@ def _render_frame(
             alpha=int(235 * sub_fade),
         )
 
-    # 4c. Procedural Character Host Avatar (LatentSync & TalkCraft)
+    # 4c. Procedural Character Host Avatar + Articulated IK Stickman Stage Presenter
     if spec.enable_character:
+        stickman_point_target = (
+            (width * 0.50, height * 0.31)
+            if is_vertical
+            else (
+                (width * 0.72, height * 0.48)
+                if t < b3
+                else (width * 0.50, height * 0.52)
+            )
+        )
+        _draw_stickman_stage_presenter(
+            overlay,
+            t=t,
+            duration=duration,
+            width=width,
+            height=height,
+            avatar=spec.character_avatar,
+            accent_rgb=accent_rgb,
+            primary_rgb=primary_rgb,
+            is_light_ground=is_light_ground,
+            is_vertical=is_vertical,
+            point_target=stickman_point_target,
+        )
         _draw_character_host_overlay(
             overlay,
             t=t,
@@ -2259,6 +2488,19 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 for gx in range(18, width, 36):
                     for gy in range(18, height, 36):
                         base_draw.rectangle((gx, gy, gx + 1, gy + 1), fill=(255, 255, 255, 22))
+                # Precomputed 3D perspective studio floor horizon grid (Three.js world echo in MP4)
+                horizon_y = int(height * 0.62)
+                vanish_x = int(width * 0.68)
+                for ray_i in range(-8, 9):
+                    base_draw.line(
+                        (vanish_x + ray_i * int(width * 0.016), horizon_y, vanish_x + ray_i * int(width * 0.14), height),
+                        fill=(*accent_rgb, 34),
+                        width=1,
+                    )
+                for row_i in range(1, 7):
+                    row_frac = (row_i / 6.0) ** 1.75
+                    ry = int(horizon_y + row_frac * (height - horizon_y))
+                    base_draw.line((0, ry, width, ry), fill=(*primary_rgb, 28), width=1)
 
             glow_size = int(min(width, height) * 1.15)
             glow_primary = _make_glow_sprite(

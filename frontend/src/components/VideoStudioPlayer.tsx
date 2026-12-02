@@ -32,6 +32,9 @@ import {
 } from "@/types/campaign";
 import { cn, slugify } from "@/lib/utils";
 import { synthesizeVoiceoverAudio } from "@/lib/campaignClient";
+import { getPosterMetadataForBrief } from "@/lib/productImagery";
+import { ThreeWorldStage } from "@/lib/threeWorldStage";
+import { drawStickmanExplainerScene } from "@/lib/stickmanExplainer";
 import {
   CHARACTER_AVATARS,
   CharacterRenderState,
@@ -101,10 +104,10 @@ const SHOT_RECIPES: {
 ];
 
 const DIRECTOR_BEATS = [
-  { beat: "01", window: "0.0–2.0s", label: "Hook Wipe", move: "Masked baseline reveal" },
-  { beat: "02", window: "2.0–4.2s", label: "Visual Proof", move: "Ken Burns 1.0→1.14x" },
-  { beat: "03", window: "4.2–6.2s", label: "Brand World", move: "Palette swatch rail" },
-  { beat: "04", window: "6.2–8.0s", label: "CTA Lockup", move: "Beat-synced pulse" },
+  { beat: "01", window: "0.0–3.0s", label: "Hook Walk-In", move: "Stickman entry & 3D orbit" },
+  { beat: "02", window: "3.0–6.0s", label: "Product Explainer", move: "IK pointer & whiteboard proof" },
+  { beat: "03", window: "6.0–9.0s", label: "Brand World", move: "Three.js palette & audience" },
+  { beat: "04", window: "9.0–12.0s", label: "CTA Launch", move: "Hero push & celebration" },
 ];
 
 const VOICEOVER_PRESETS: {
@@ -168,11 +171,32 @@ function easeSoftLand(t: number): number {
   return 1 - Math.pow(1 - c, 4);
 }
 
+function extractExplainerFeatures(brief: CampaignBrief, fallbackFeatures: string[]): string[] {
+  const rawClauses = brief.productDescription
+    .split(/[.;,\n]+/)
+    .map((s) => s.replace(/^(with|featuring|for|and|plus)\s+/i, "").trim())
+    .filter((s) => s.length >= 10 && s.length <= 44);
+  const picked: string[] = [];
+  for (const clause of rawClauses) {
+    if (picked.length >= 3) break;
+    picked.push(clause);
+  }
+  for (const fb of fallbackFeatures) {
+    if (picked.length >= 3) break;
+    if (!picked.some((p) => p.toLowerCase() === fb.toLowerCase())) {
+      picked.push(fb);
+    }
+  }
+  return picked.slice(0, 3);
+}
+
 export function VideoStudioPlayer({
   campaignId,
   brief,
+  palette = [],
   videos,
   creatives = [],
+  storyboard = [],
   isLiveBackend,
   isRenderingCut,
   renderError,
@@ -196,9 +220,11 @@ export function VideoStudioPlayer({
   const [voiceSourceLabel, setVoiceSourceLabel] = useState<
     "idle" | "neural" | "speech"
   >("idle");
+  const [isWebGLStage, setIsWebGLStage] = useState(false);
 
-  // Character Animation & Viseme Presenter State (LatentSync & TalkCraft)
+  // Character Animation, Stickman 3D World & Viseme Presenter State
   const [enableCharacter, setEnableCharacter] = useState(true);
+  const [showPipOverlay, setShowPipOverlay] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<CharacterAvatarId>("maya");
   const [characterPosition, setCharacterPosition] = useState<CharacterPosition>("pip_bottom_right");
 
@@ -208,7 +234,18 @@ export function VideoStudioPlayer({
   const [showScriptDrawer, setShowScriptDrawer] = useState(false);
   const [isAuditioning, setIsAuditioning] = useState(false);
 
-  const durationMs = 8000;
+  const durationMs = 12000;
+  const durationSec = 12;
+
+  const posterMeta = useMemo(() => getPosterMetadataForBrief(brief), [brief]);
+  const explainerFeatures = useMemo(
+    () => extractExplainerFeatures(brief, posterMeta.features),
+    [brief, posterMeta.features]
+  );
+  const paletteHexes = useMemo(
+    () => palette.map((s) => s.hex).filter(Boolean),
+    [palette]
+  );
 
   const defaultVoiceoverScript = useMemo(() => {
     const brand = brief.productName.trim() || "Agent Pixelate";
@@ -231,14 +268,16 @@ export function VideoStudioPlayer({
   const [voiceoverScript, setVoiceoverScript] = useState("");
   const effectiveScript = voiceoverScript.trim() || defaultVoiceoverScript;
 
-  // Audio Engine Refs (Neural edge-tts + Web Audio AnalyserNode + SpeechSynthesis fallback)
+  // Audio Engine Refs (Neural edge-tts + Web Audio AnalyserNode + MediaStreamDestination + SpeechSynthesis fallback)
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const mediaDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const freqBinsRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const audioEnergyRef = useRef<number>(0);
   const lastCutIndexRef = useRef<number>(-1);
+  const worldStageRef = useRef<ThreeWorldStage | null>(null);
 
   const playSceneFoleyCue = useCallback(() => {
     const ctx = audioCtxRef.current;
@@ -402,6 +441,11 @@ export function VideoStudioPlayer({
               analyser.fftSize = 64;
               source.connect(analyser);
               analyser.connect(ctx.destination);
+              if (typeof ctx.createMediaStreamDestination === "function") {
+                const dest = mediaDestRef.current ?? ctx.createMediaStreamDestination();
+                mediaDestRef.current = dest;
+                analyser.connect(dest);
+              }
               analyserRef.current = analyser;
               freqBinsRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
             }
@@ -456,13 +500,20 @@ export function VideoStudioPlayer({
     } else {
       setEnableVoiceover(true);
       setIsMuted(false);
+      setPlayerMode("studio");
+      setIsPlayingCanvas(true);
+      if (typeof performance !== "undefined") {
+        seekOffsetMsRef.current = -performance.now() * playbackSpeed;
+      }
       void startSpeechNarration(true);
     }
-  }, [isAuditioning, isSynthesizingAudio, startSpeechNarration, stopSpeechNarration]);
+  }, [isAuditioning, isSynthesizingAudio, playbackSpeed, startSpeechNarration, stopSpeechNarration]);
 
   useEffect(() => {
     return () => {
       stopSpeechNarration();
+      worldStageRef.current?.dispose();
+      worldStageRef.current = null;
     };
   }, [stopSpeechNarration]);
 
@@ -492,7 +543,7 @@ export function VideoStudioPlayer({
     };
   }, [creatives]);
 
-  // 60fps Cinema Engine Loop with Character Presenter and YouTube Overlays
+  // 60fps Three.js 3D Stage + Articulated Stickman Explainer Engine
   const drawFrame = useCallback(
     (timestamp: number) => {
       const canvas = canvasRef.current;
@@ -500,156 +551,210 @@ export function VideoStudioPlayer({
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      const effectiveTs = (timestamp * playbackSpeed + seekOffsetMsRef.current);
-      const progress = (effectiveTs % durationMs) / durationMs;
-      const roundedSec = Math.round(progress * 8 * 4) / 4;
+      const rawTs = timestamp * playbackSpeed + seekOffsetMsRef.current;
+      const effectiveTs = ((rawTs % durationMs) + durationMs) % durationMs;
+      const progress = effectiveTs / durationMs;
+      const roundedSec = Math.round(progress * durationSec * 4) / 4;
       if (roundedSec !== lastUiTimeRef.current) {
         lastUiTimeRef.current = roundedSec;
         setCurrentTimeSec(roundedSec);
       }
+
       const width = canvas.width;
       const height = canvas.height;
+      const beatCount = DIRECTOR_BEATS.length;
+      const scaledBeat = progress * beatCount;
+      const beatIndex = Math.min(beatCount - 1, Math.floor(scaledBeat));
+      const beatProgress = Math.max(0, Math.min(1, scaledBeat - beatIndex));
+      const activeBeat = DIRECTOR_BEATS[beatIndex];
+      const isLightGround = shotStyle === "vox_collage" || shotStyle === "ink_press";
+      const pad = Math.round(width * 0.032);
 
-      // 1. Dark Theater Canvas Ground
-      ctx.fillStyle = "#0A0D14";
-      ctx.fillRect(0, 0, width, height);
+      // Compute Audio / Speech Energy from Web Audio AnalyserNode (or smooth carrier cadence)
+      const activeAnalyser = analyserRef.current;
+      const freqBins = freqBinsRef.current;
+      let currentAudioEnergy = 0;
 
-      // 2. Ken Burns Hero Product Frame
-      const hero = heroImageRef.current;
-      if (hero && hero.complete && hero.naturalWidth > 0) {
-        ctx.save();
-        const kbScale = 1.0 + 0.14 * easeSoftLand(progress);
-        const kbPanX = (progress - 0.5) * 22;
-        const kbPanY = (progress - 0.5) * 14;
-
-        ctx.translate(width / 2 + kbPanX, height / 2 + kbPanY);
-        ctx.scale(kbScale, kbScale);
-        ctx.translate(-width / 2, -height / 2);
-
-        ctx.globalAlpha = 0.58;
-        ctx.drawImage(hero, 0, 0, width, height);
-        ctx.restore();
+      if (activeAnalyser && freqBins && isAuditioning) {
+        activeAnalyser.getByteFrequencyData(freqBins);
+        let energySum = 0;
+        const binSampleCount = Math.min(24, freqBins.length);
+        for (let i = 0; i < binSampleCount; i++) {
+          energySum += freqBins[i] / 255;
+        }
+        currentAudioEnergy = Math.min(1, (energySum / Math.max(1, binSampleCount)) * 1.85);
+        audioEnergyRef.current = currentAudioEnergy;
+      } else {
+        currentAudioEnergy = isPlayingCanvas || isAuditioning
+          ? Math.max(0.18, Math.min(0.88, 0.45 + Math.sin(timestamp * 0.011) * 0.34))
+          : 0.14;
+        audioEnergyRef.current = currentAudioEnergy;
       }
 
-      // 3. Radial Vignette & Atmospheric Halos
-      const grad = ctx.createRadialGradient(
-        width / 2,
-        height / 2,
-        width * 0.18,
-        width / 2,
-        height / 2,
-        width * 0.72
-      );
-      grad.addColorStop(0, "rgba(0,0,0,0.12)");
-      grad.addColorStop(1, "rgba(0,0,0,0.88)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
+      // 1. Render Continuous Three.js 3D Stage World (with seamless 2.5D perspective fallback)
+      if (!worldStageRef.current) {
+        worldStageRef.current = new ThreeWorldStage();
+      }
+      const worldStage = worldStageRef.current;
+      worldStage.renderAndComposite(ctx, {
+        timeSec: effectiveTs / 1000,
+        progress,
+        beatIndex,
+        beatProgress,
+        width,
+        height,
+        shotStyle,
+        productName: brief.productName,
+        paletteHexes,
+        audioEnergy: currentAudioEnergy,
+        heroImage: heroImageRef.current,
+      });
+      if (worldStage.isWebGLActive() !== isWebGLStage) {
+        setIsWebGLStage(worldStage.isWebGLActive());
+      }
 
-      // 4. Advertising Typography & Beat Choreography
+      // 2. Subtle Edge Vignette for Text & Character Readability
+      if (!isLightGround) {
+        const edgeVignette = ctx.createRadialGradient(
+          width / 2,
+          height / 2,
+          width * 0.24,
+          width / 2,
+          height / 2,
+          width * 0.78
+        );
+        edgeVignette.addColorStop(0, "rgba(0,0,0,0.0)");
+        edgeVignette.addColorStop(1, "rgba(0,0,0,0.54)");
+        ctx.fillStyle = edgeVignette;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // 3. Top Broadcast Header Pill + Beat Indicator
+      const accentColor =
+        paletteHexes[2] ||
+        CHARACTER_AVATARS[selectedAvatar]?.themeColor ||
+        "#10B981";
+      const primaryColor = paletteHexes[1] || "#10B981";
+
       ctx.save();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.textAlign = "center";
+      ctx.fillStyle = isLightGround ? "rgba(255,255,255,0.86)" : "rgba(9,13,22,0.78)";
+      ctx.strokeStyle = isLightGround ? "rgba(15,23,42,0.22)" : "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(pad, pad * 0.72, Math.min(width * 0.45, 360), 28, 14);
+      } else {
+        ctx.rect(pad, pad * 0.72, Math.min(width * 0.45, 360), 28);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isLightGround ? "#0F172A" : accentColor;
+      ctx.font = `700 ${Math.round(height * 0.019)}px 'JetBrains Mono', monospace`;
+      ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-
-      // Product Title
-      const titleAlpha = easeSoftLand(Math.min(1, progress * 4.2));
-      ctx.globalAlpha = titleAlpha;
-      ctx.font = `900 ${Math.round(height * 0.084)}px Archivo, Impact, sans-serif`;
-      ctx.fillText(brief.productName.toUpperCase(), width / 2, height * 0.36);
-
-      // Beat Tagline
-      const beatIndex = Math.min(
-        DIRECTOR_BEATS.length - 1,
-        Math.floor(progress * DIRECTOR_BEATS.length)
-      );
-      const activeBeat = DIRECTOR_BEATS[beatIndex];
-
-      ctx.fillStyle = "#10B981";
-      ctx.font = `700 ${Math.round(height * 0.036)}px 'JetBrains Mono', monospace`;
       ctx.fillText(
         `BEAT ${activeBeat.beat} // ${activeBeat.label.toUpperCase()}`,
-        width / 2,
-        height * 0.49
+        pad + 14,
+        pad * 0.72 + 14
       );
+      ctx.restore();
 
-      // Subtitle / Description Hook
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.font = `600 ${Math.round(height * 0.032)}px 'Hanken Grotesk', sans-serif`;
-      const snippet =
-        brief.productDescription.slice(0, 64) +
-        (brief.productDescription.length > 64 ? "…" : "");
-      ctx.fillText(snippet, width / 2, height * 0.58);
-
-      // Film Gate Corner Brackets ⌜ ⌝ ⌞ ⌟
-      const pad = Math.round(width * 0.038);
-      const bLen = 16;
-      ctx.strokeStyle = "rgba(16, 185, 129, 0.4)";
+      // Film Gate Corner Brackets
+      const bLen = 14;
+      ctx.strokeStyle = isLightGround ? "rgba(15,23,42,0.28)" : "rgba(16,185,129,0.45)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      // Top-Left
       ctx.moveTo(pad, pad + bLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + bLen, pad);
-      // Top-Right
       ctx.moveTo(width - pad - bLen, pad); ctx.lineTo(width - pad, pad); ctx.lineTo(width - pad, pad + bLen);
-      // Bottom-Left
       ctx.moveTo(pad, height - pad - bLen); ctx.lineTo(pad, height - pad); ctx.lineTo(pad + bLen, height - pad);
-      // Bottom-Right
       ctx.moveTo(width - pad - bLen, height - pad); ctx.lineTo(width - pad, height - pad); ctx.lineTo(width - pad, height - pad - bLen);
       ctx.stroke();
 
-      // Optical Anamorphic Streak on Beat Transitions
-      const localBeatProgress = (progress * DIRECTOR_BEATS.length) % 1;
-      if (localBeatProgress < 0.2) {
-        const flareIntensity = 1 - localBeatProgress / 0.2;
-        ctx.save();
-        ctx.strokeStyle = `rgba(6, 182, 212, ${(flareIntensity * 0.75).toFixed(2)})`;
-        ctx.lineWidth = 2.5 * flareIntensity;
-        ctx.beginPath();
-        ctx.moveTo(0, height * 0.49);
-        ctx.lineTo(width, height * 0.49);
-        ctx.stroke();
-        ctx.restore();
+      // 4. Articulated 2-Bone IK Stickman Explainer & Progressive Whiteboard Stage
+      const sentences = effectiveScript.split(/[.!?]/).filter((s) => s.trim());
+      const activeSentence =
+        sentences[beatIndex % Math.max(1, sentences.length)]?.trim() ||
+        effectiveScript.slice(0, 68);
+
+      if (enableCharacter) {
+        drawStickmanExplainerScene(ctx, {
+          timeMs: effectiveTs,
+          progress,
+          beatIndex,
+          beatProgress,
+          width,
+          height,
+          isLightGround,
+          isSpeaking: isPlayingCanvas || isAuditioning,
+          audioEnergy: currentAudioEnergy,
+          avatarId: selectedAvatar,
+          position: characterPosition,
+          productName: brief.productName,
+          tagline: storyboard[beatIndex]?.captionOverlay || posterMeta.tagline,
+          features: explainerFeatures,
+          targetAudience: brief.targetAudience,
+          platforms: brief.platforms,
+          paletteHexes: paletteHexes.length ? paletteHexes : [primaryColor, accentColor, "#F8FAFC"],
+          ctaText: posterMeta.ctaText,
+          activeSentence,
+          primaryColor,
+          accentColor,
+        });
       }
 
-      // 5. YouTube Synchronized Subtitles (top broadcast bar so PiP host avatar never overlaps)
+      // Optional Classic Corner PiP Presenter Card Overlay
+      if (enableCharacter && showPipOverlay) {
+        const charW = Math.round(width * 0.25);
+        const charH = Math.round(height * 0.19);
+        const charX =
+          characterPosition === "pip_bottom_left"
+            ? pad + 12
+            : width - pad - charW - 12;
+        const charY = height - pad - charH - 22;
+        const charState: CharacterRenderState = {
+          timeMs: effectiveTs,
+          isSpeaking: isPlayingCanvas || isAuditioning,
+          audioEnergy: Math.max(0.2, currentAudioEnergy),
+          currentPhrase: activeSentence,
+          avatarId: selectedAvatar,
+          position: characterPosition,
+        };
+        drawCharacterAvatar(ctx, { x: charX, y: charY, width: charW, height: charH }, charState);
+      }
+
+      // 5. Synchronized Top Broadcast Subtitles (clear of Stickman & Whiteboard)
       if (showCaptions && enableVoiceover) {
         ctx.save();
-        const sentences = effectiveScript.split(/[.!?]/).filter((s) => s.trim());
-        const rawSentence =
-          sentences[beatIndex % sentences.length]?.trim() || effectiveScript.slice(0, 60);
-        const currentSentence =
-          rawSentence.length > 68 ? `${rawSentence.slice(0, 65).trim()}…` : rawSentence;
+        const trimmedCaption =
+          activeSentence.length > 70 ? `${activeSentence.slice(0, 67).trim()}…` : activeSentence;
 
-        const subY = Math.round(height * 0.14);
-        ctx.font = `600 ${Math.round(height * 0.028)}px 'Hanken Grotesk', sans-serif`;
-        const metrics = ctx.measureText(currentSentence);
+        const subY = Math.round(height * 0.088);
+        ctx.font = `600 ${Math.round(height * 0.025)}px 'Hanken Grotesk', sans-serif`;
+        const metrics = ctx.measureText(trimmedCaption);
         const subW = Math.min(width - pad * 2, metrics.width + 36);
-        const subH = Math.round(height * 0.048);
+        const subH = Math.round(height * 0.044);
 
-        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.80)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.20)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {
-          ctx.roundRect((width - subW) / 2, subY, subW, subH, 6);
+          ctx.roundRect((width - subW) / 2, subY, subW, subH, 8);
         } else {
           ctx.rect((width - subW) / 2, subY, subW, subH);
         }
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = "#FFDD00"; // Signature YouTube CC Yellow
-        ctx.fillText(currentSentence, width / 2, subY + subH / 2);
+        ctx.fillStyle = "#FFDD00";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(trimmedCaption, width / 2, subY + subH / 2);
         ctx.restore();
       }
 
-      // 6. Live Audio Waveform Visualizer Bars (AnalyserNode real speech energy when active)
-      ctx.save();
-      const numBars = 24;
-      const barTotalW = width * 0.32;
-      const barW = barTotalW / numBars - 2;
-      const startX = width / 2 - barTotalW / 2;
-      const barBaseY = height - pad - 12;
-
+      // 6. Live Audio Waveform Visualizer Bars + Scene Cut Foley
       if (beatIndex !== lastCutIndexRef.current) {
         if (lastCutIndexRef.current !== -1 && isPlayingCanvas) {
           playSceneFoleyCue();
@@ -657,74 +762,43 @@ export function VideoStudioPlayer({
         lastCutIndexRef.current = beatIndex;
       }
 
-      const activeAnalyser = analyserRef.current;
-      const freqBins = freqBinsRef.current;
-      let sampledEnergy = 0;
+      ctx.save();
+      const numBars = 24;
+      const barTotalW = width * 0.28;
+      const barW = barTotalW / numBars - 2;
+      const startX = width / 2 - barTotalW / 2;
+      const barBaseY = height - pad * 0.45 - 8;
 
       if (activeAnalyser && freqBins && isAuditioning) {
-        activeAnalyser.getByteFrequencyData(freqBins);
         for (let i = 0; i < numBars; i++) {
           const binVal = freqBins[Math.min(freqBins.length - 1, i)] / 255;
-          sampledEnergy += binVal;
-          const barH = 4 + binVal * (height * 0.048);
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + binVal * 0.6).toFixed(2)})`;
+          const barH = 4 + binVal * (height * 0.042);
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.45 + binVal * 0.55).toFixed(2)})`;
           ctx.fillRect(startX + i * (barW + 2), barBaseY - barH, barW, barH);
         }
-        audioEnergyRef.current = Math.min(1, (sampledEnergy / numBars) * 1.85);
       } else {
         for (let i = 0; i < numBars; i++) {
           const energy = Math.abs(
             Math.sin(timestamp * 0.008 + i * 0.4) * Math.cos(timestamp * 0.004 + i * 0.2)
           );
-          const amplitude = isAuditioning || isPlayingCanvas ? energy : energy * 0.25;
-          sampledEnergy += amplitude;
-          const barH = 4 + amplitude * (height * 0.04);
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + amplitude * 0.6).toFixed(2)})`;
+          const amplitude = isAuditioning || isPlayingCanvas ? energy : energy * 0.22;
+          const barH = 3 + amplitude * (height * 0.036);
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.4 + amplitude * 0.55).toFixed(2)})`;
           ctx.fillRect(startX + i * (barW + 2), barBaseY - barH, barW, barH);
         }
-        audioEnergyRef.current = Math.min(1, 0.35 + Math.sin(timestamp * 0.01) * 0.35);
       }
       ctx.restore();
 
-      // 7. Interactive Procedural Character Host Avatar (LatentSync & TalkCraft)
-      if (enableCharacter) {
-        const isSpeaking = isPlayingCanvas || isAuditioning;
-        const audioEnergy = isAuditioning
-          ? Math.max(0.2, audioEnergyRef.current)
-          : 0.45 + Math.sin(timestamp * 0.01) * 0.35;
-        const charW = Math.round(width * 0.28);
-        const charH = Math.round(height * 0.22);
-        const charX =
-          characterPosition === "pip_bottom_left"
-            ? pad + 16
-            : width - pad - charW - 16;
-        const charY = height - pad - charH - 24;
-
-        const charState: CharacterRenderState = {
-          timeMs: timestamp,
-          isSpeaking,
-          audioEnergy,
-          currentPhrase: activeBeat.label + " // " + brief.productName,
-          avatarId: selectedAvatar,
-          position: characterPosition,
-        };
-
-        drawCharacterAvatar(ctx, { x: charX, y: charY, width: charW, height: charH }, charState);
-      }
-
-      // 8. YouTube Video Scrub Line (Red Progress Bar at Bottom of Canvas)
+      // 7. Broadcast Progress Bar
       ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
       ctx.fillRect(0, height - 5, width, 5);
-      ctx.fillStyle = "#FF0000"; // Signature YouTube Red
+      ctx.fillStyle = "#FF0000";
       ctx.fillRect(0, height - 5, width * progress, 5);
 
-      // Red Seeker Knob
       ctx.fillStyle = "#FF0000";
       ctx.beginPath();
       ctx.arc(width * progress, height - 2.5, 4, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.restore();
 
       if (isPlayingCanvas) {
         animFrameRef.current = requestAnimationFrame(drawFrame);
@@ -732,17 +806,26 @@ export function VideoStudioPlayer({
     },
     [
       brief,
+      characterPosition,
       durationMs,
+      durationSec,
       effectiveScript,
       enableCharacter,
       enableVoiceover,
+      explainerFeatures,
       isAuditioning,
       isPlayingCanvas,
-      playbackSpeed,
+      isWebGLStage,
+      paletteHexes,
       playSceneFoleyCue,
+      playbackSpeed,
+      posterMeta.ctaText,
+      posterMeta.tagline,
       selectedAvatar,
-      characterPosition,
+      shotStyle,
       showCaptions,
+      showPipOverlay,
+      storyboard,
     ]
   );
 
@@ -820,7 +903,7 @@ export function VideoStudioPlayer({
     } else {
       seekOffsetMsRef.current = pct * durationMs - performance.now() * playbackSpeed;
     }
-    setCurrentTimeSec(Math.round(pct * 8 * 10) / 10);
+    setCurrentTimeSec(Math.round(pct * durationSec * 10) / 10);
   };
 
   const handleRecordClientWebm = () => {
@@ -828,8 +911,29 @@ export function VideoStudioPlayer({
     if (!canvas) return;
     setIsRecordingWebm(true);
     try {
-      const stream = canvas.captureStream(30);
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      setPlayerMode("studio");
+      setIsPlayingCanvas(true);
+      if (typeof performance !== "undefined") {
+        seekOffsetMsRef.current = -performance.now() * playbackSpeed;
+      }
+      if (enableVoiceover && !isMuted && !isAuditioning) {
+        void startSpeechNarration(true);
+      }
+
+      const canvasStream = canvas.captureStream(30);
+      const audioTracks = mediaDestRef.current?.stream.getAudioTracks() ?? [];
+      const combinedStream =
+        audioTracks.length > 0
+          ? new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks])
+          : canvasStream;
+
+      const mimeType =
+        typeof MediaRecorder.isTypeSupported === "function" &&
+        MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+          ? "video/webm;codecs=vp9,opus"
+          : "video/webm";
+
+      const recorder = new MediaRecorder(combinedStream, { mimeType });
       const chunks: Blob[] = [];
 
       recorder.ondataavailable = (e) => {
@@ -841,7 +945,7 @@ export function VideoStudioPlayer({
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${slugify(brief.productName)}-youtube-ad.webm`;
+        a.download = `${slugify(brief.productName)}-3d-stickman-explainer.webm`;
         a.click();
         URL.revokeObjectURL(url);
         setIsRecordingWebm(false);
@@ -850,7 +954,7 @@ export function VideoStudioPlayer({
       recorder.start();
       setTimeout(() => {
         if (recorder.state !== "inactive") recorder.stop();
-      }, 5000);
+      }, 8000);
     } catch {
       setIsRecordingWebm(false);
     }
@@ -871,12 +975,32 @@ export function VideoStudioPlayer({
           </span>
           <span className="font-mono text-[11px] text-neutral-500">
             {isLiveBackend && campaignId
-              ? `${selectedRecipe.label} · ${enableCharacter ? `Host ${selectedAvatar.toUpperCase()}` : "No Host"} · ${enableVoiceover ? "Voiceover ON" : "Muted"}`
-              : "60fps Canvas Kinetic Preview with WebM capture & synchronized voiceover"}
+              ? `${selectedRecipe.label} · 3D Three.js World · ${enableCharacter ? `Stickman Host ${selectedAvatar.toUpperCase()}` : "No Host"} · ${enableVoiceover ? "Voiceover ON" : "Muted"}`
+              : "60fps Three.js 3D Stage + Stickman Explainer with WebM audio capture"}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {playerMode === "studio" && (
+            <button
+              type="button"
+              disabled={isRecordingWebm}
+              onClick={handleRecordClientWebm}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition disabled:opacity-50"
+            >
+              {isRecordingWebm ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>RECORDING 8S 3D WEBM...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Capture 3D .WEBM</span>
+                </>
+              )}
+            </button>
+          )}
           {isLiveBackend && campaignId ? (
             <button
               type="button"
@@ -922,7 +1046,7 @@ export function VideoStudioPlayer({
               ) : (
                 <>
                   <Download className="h-3.5 w-3.5" />
-                  <span>SAVE .WEBM</span>
+                  <span>SAVE 3D .WEBM</span>
                 </>
               )}
             </button>
@@ -1063,12 +1187,16 @@ export function VideoStudioPlayer({
                   ✓
                 </span>
                 <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/75">
-                  {aspectRatio} · 0:08
+                  {aspectRatio} · 0:{durationSec}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-white/55">
                 {selectedRecipe.label} ·{" "}
-                {playerMode === "mp4" ? "Rendered MP4 Track" : "Real-Time Director Stage"}
+                {playerMode === "mp4"
+                  ? "Rendered MP4 Track"
+                  : isWebGLStage
+                    ? "Three.js WebGL 3D World + Stickman Explainer"
+                    : "3D Perspective Stage + Stickman Explainer"}
               </p>
             </div>
           </div>
@@ -1135,7 +1263,7 @@ export function VideoStudioPlayer({
               onTimeUpdate={(e) => {
                 const el = e.currentTarget;
                 if (el.duration) {
-                  setCurrentTimeSec(Math.round((el.currentTime / el.duration) * 8 * 10) / 10);
+                  setCurrentTimeSec(Math.round((el.currentTime / el.duration) * durationSec * 10) / 10);
                 }
               }}
               className={cn(
@@ -1156,10 +1284,10 @@ export function VideoStudioPlayer({
                 onClick={togglePlayback}
               />
 
-              {/* Top-Right YouTube Watermark */}
+              {/* Top-Right Studio Engine Watermark */}
               <div className="pointer-events-none absolute top-3 right-4 flex items-center gap-1.5 rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-white/80 backdrop-blur-sm">
-                <span className="h-2 w-2 rounded-full bg-red-600 animate-pulse" />
-                <span>{`${selectedRecipe.label.toUpperCase()} // YOUTUBE AD`}</span>
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>{`${selectedRecipe.label.toUpperCase()} // ${isWebGLStage ? "THREE.JS 3D" : "3D STAGE"}`}</span>
               </div>
             </div>
           )}
@@ -1170,11 +1298,11 @@ export function VideoStudioPlayer({
           role="slider"
           aria-valuenow={currentTimeSec}
           aria-valuemin={0}
-          aria-valuemax={8}
+          aria-valuemax={durationSec}
           tabIndex={0}
           onClick={handleSeek}
           onKeyDown={(e) => {
-            if (e.key === "ArrowRight") setCurrentTimeSec((prev) => Math.min(8, prev + 1));
+            if (e.key === "ArrowRight") setCurrentTimeSec((prev) => Math.min(durationSec, prev + 1));
             if (e.key === "ArrowLeft") setCurrentTimeSec((prev) => Math.max(0, prev - 1));
           }}
           className="group relative h-1.5 w-full cursor-pointer bg-white/20 transition-all hover:h-2.5"
@@ -1184,12 +1312,12 @@ export function VideoStudioPlayer({
           {/* Active Red Progress Line */}
           <div
             className="absolute top-0 left-0 h-full bg-[#FF0000] transition-all"
-            style={{ width: `${(currentTimeSec / 8) * 100}%` }}
+            style={{ width: `${(currentTimeSec / durationSec) * 100}%` }}
           />
           {/* Seeker Knob */}
           <div
             className="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-[#FF0000] shadow-md opacity-0 group-hover:opacity-100 transition"
-            style={{ left: `calc(${(currentTimeSec / 8) * 100}% - 7px)` }}
+            style={{ left: `calc(${(currentTimeSec / durationSec) * 100}% - 7px)` }}
           />
         </div>
 
@@ -1248,7 +1376,7 @@ export function VideoStudioPlayer({
 
             {/* Time Stamp */}
             <span className="font-mono text-xs text-white/70">
-              0:0{Math.floor(currentTimeSec)} / 0:08
+              0:{String(Math.min(durationSec, Math.floor(currentTimeSec))).padStart(2, "0")} / 0:{durationSec}
             </span>
           </div>
 
@@ -1357,14 +1485,26 @@ export function VideoStudioPlayer({
           <div className="flex items-center gap-2">
             <User className="h-4 w-4 text-[#10B981]" />
             <span className="text-xs font-semibold text-[#1D1D1F]">
-              AI Character Presenter &amp; Latent Lip-Sync
+              Stickman 3D Host &amp; Latent Lip-Sync
             </span>
             <span className="rounded bg-[#E6F7EB] px-2 py-0.5 text-[10px] font-medium text-[#10B981]">
-              Viseme Synced
+              3D World + IK Synced
             </span>
           </div>
 
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
+            <button
+              type="button"
+              onClick={() => setShowPipOverlay((p) => !p)}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-[11px] font-medium transition",
+                showPipOverlay
+                  ? "border-neutral-900 bg-neutral-900 text-white"
+                  : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
+              )}
+            >
+              {showPipOverlay ? "PiP Badge: ON" : "PiP Badge: OFF"}
+            </button>
             <button
               type="button"
               onClick={() => setCharacterPosition("pip_bottom_right")}
