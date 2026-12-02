@@ -273,12 +273,19 @@ export function VideoStudioPlayer({
       .map((s) => s.trim())
       .filter(Boolean);
     const aud = audienceSegments[0] || "modern creators";
-    const tone = brief.brandTone.toLowerCase();
-    const cta = tone.includes("lux") ? "Discover the collection" : "Shop the drop";
-    return `Introducing ${brand}. ${lead}. ${detail}Built for ${aud}. Experience ${brand} — ${cta} today.`;
-  }, [brief]);
+    const cleanCta = posterMeta.ctaText.replace(/[→]+$/, "").trim();
+    const fallbackCta = brief.brandTone.toLowerCase().includes("lux")
+      ? "discover the collection"
+      : "explore today";
+    const cta = cleanCta ? cleanCta.toLowerCase() : fallbackCta;
+    return `Introducing ${brand}. ${lead}. ${detail}Built for ${aud}. Experience ${brand} — ${cta}.`;
+  }, [brief, posterMeta.ctaText]);
 
   const [voiceoverScript, setVoiceoverScript] = useState("");
+  useEffect(() => {
+    setVoiceoverScript("");
+    setActiveVideoIndex(0);
+  }, [campaignId, brief.productName]);
   const effectiveScript = voiceoverScript.trim() || defaultVoiceoverScript;
 
   // Audio Engine Refs (Neural edge-tts + Web Audio AnalyserNode + MediaStreamDestination + SpeechSynthesis fallback)

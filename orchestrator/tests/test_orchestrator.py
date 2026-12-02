@@ -444,6 +444,21 @@ def test_category_classifier_avoids_substring_collisions_and_gemini_image_contra
         == "footwear_apparel"
     )
     assert _detect_product_category("Aether Pods Pro", "Neural acoustic earbuds") == "audio_earbuds"
+    assert (
+        _detect_product_category("ZeroVault Defense", "Zero-trust firewall and SOC2 encryption telemetry platform")
+        == "cyber_security"
+    )
+    assert (
+        _detect_product_category("LedgerFlow", "Automated B2B fintech treasury and invoice payments ledger")
+        == "fintech_finance"
+    )
+    assert (
+        _detect_product_category("CarePulse Clinic", "Telehealth diagnostics and longitudinal patient health monitoring")
+        == "health_medtech"
+    )
+    from orchestrator.workflow import _resolve_domain_cta
+    assert _resolve_domain_cta("saas_software", "instagram", "Bold") == "Start Free Trial"
+    assert _resolve_domain_cta("saas_software", "linkedin", "Bold") == "Deploy Workflow"
 
     # Exercise live Gemini native generateContent image contract via mock AsyncClient
     png_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode("ascii")

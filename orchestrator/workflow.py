@@ -119,13 +119,44 @@ _PRODUCT_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "saas_software": (
         "saas", "software", "devtools", "devtool", "workflow", "agentic", "agent", "agents",
         "repo", "repos", "github", "wcag", "cloud", "platform", "dashboard", "analytics",
-        "developer", "engineering", "api", "copilot", "ai",
+        "developer", "engineering", "api", "copilot", "ai", "automation", "pipeline",
+        "orchestrator", "telemetry", "observability", "documentation", "architect",
+        "architects", "architecture", "code", "pr", "enterprise", "llm", "neural",
+        "workspace", "sdk", "cli", "assistant",
+    ),
+    "cyber_security": (
+        "security", "cybersecurity", "firewall", "encryption", "zero-trust", "soc2",
+        "compliance", "threat", "vault", "auth", "authentication", "identity",
+    ),
+    "fintech_finance": (
+        "fintech", "payment", "payments", "banking", "wallet", "treasury",
+        "invoice", "ledger", "billing", "checkout", "accounting", "finance",
+    ),
+    "health_medtech": (
+        "health", "healthcare", "medical", "clinic", "telehealth", "patient",
+        "diagnostics", "wellness", "supplement", "biotech", "therapy",
+    ),
+    "education_learning": (
+        "education", "edtech", "learning", "course", "courses", "tutor",
+        "student", "study", "academy", "training",
+    ),
+    "food_culinary": (
+        "food", "meal", "snack", "bakery", "chocolate", "protein",
+        "nutrition", "kitchen", "culinary", "restaurant", "gourmet",
     ),
     "automotive_mobility": (
         "drone", "bike", "bicycle", "ebike", "cycle", "vehicle",
         "scooter", "motor", "motorcycle", "ev", "mobility", "automotive", "car",
     ),
 }
+
+_DIGITAL_SERVICE_CATEGORIES = frozenset({
+    "saas_software",
+    "cyber_security",
+    "fintech_finance",
+    "health_medtech",
+    "education_learning",
+})
 
 _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
     "hydration_bottle": [
@@ -184,9 +215,39 @@ _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
     ],
     "saas_software": [
         "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1555949963-aa79dcee981c?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1504868584819-f8e8b4b6d7e3?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "cyber_security": [
+        "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1555949963-aa79dcee981c?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "fintech_finance": [
+        "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "health_medtech": [
+        "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "education_learning": [
+        "https://images.unsplash.com/photo-1501504905252-473c47e087f8?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "food_culinary": [
+        "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1515823662273-ad9525e58846?auto=format&fit=crop&w=1200&q=80",
     ],
     "automotive_mobility": [
         "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=1200&q=80",
@@ -196,7 +257,7 @@ _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
     ],
     "general_luxury": [
         "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
-        "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1618172193622-ae2d025f4032?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
     ],
@@ -224,6 +285,36 @@ def _detect_product_category(product_name: str, product_description: str) -> str
             best_score = score
             best_category = category
     return best_category
+
+
+def _is_digital_service_category(category: str) -> bool:
+    """Return True when the detected domain represents software, SaaS, or a digital service."""
+    return category in _DIGITAL_SERVICE_CATEGORIES
+
+
+def _resolve_domain_cta(category: str, platform: str, brand_tone: str = "") -> str:
+    """Select a domain- and platform-appropriate CTA instead of generic retail fallbacks."""
+    tone_l = (brand_tone or "").lower()
+    plat_l = (platform or "").lower()
+    if category == "saas_software":
+        return "Deploy Workflow" if plat_l in {"linkedin", "web_banner"} else "Start Free Trial"
+    if category == "cyber_security":
+        return "Request Security Brief" if plat_l == "linkedin" else "Run Security Audit"
+    if category == "fintech_finance":
+        return "Explore API Docs" if plat_l == "linkedin" else "Start Building"
+    if category == "health_medtech":
+        return "Read Clinical Brief" if plat_l == "linkedin" else "Book Consultation"
+    if category == "education_learning":
+        return "Explore Curriculum" if plat_l == "linkedin" else "Start Learning"
+    if plat_l == "linkedin":
+        return "Explore the Launch Story"
+    if plat_l in {"x", "twitter"}:
+        return "Try It Today"
+    if plat_l == "web_banner":
+        return "Get Started Now"
+    if plat_l == "meta_ads":
+        return "Shop Now"
+    return "Discover the Collection" if "lux" in tone_l else "Shop the Drop"
 
 
 def _normalize_palette_hexes(
@@ -1985,12 +2076,20 @@ class CampaignCoordinator:
                 else {}
             )
             angle_title = str(c_item.get("title") or fallback_title)[:120]
+            detected_category = _detect_product_category(req.brand_name, req.product_description)
+            is_digital = _is_digital_service_category(detected_category)
+            visual_medium = (
+                "Sleek dark-mode UI workstation, glowing architectural workflow nodes, and isometric "
+                "glass interface cards on obsidian studio pedestal — depict software/platform, never physical hardware like earbuds"
+                if is_digital
+                else f"Ultra-clean commercial studio photography highlighting {req.brand_name} craft and textures"
+            )
             prompt_used = str(
                 c_item.get("image_prompt")
                 or (
                     f"{req.brand_tone} marketing visual for {req.brand_name}: "
                     f"{req.product_description}. Style: {c_item.get('style_notes') or fallback_style}. "
-                    f"Palette: {', '.join(palette)}. Ultra-clean commercial studio photography, no garbled text."
+                    f"Palette: {', '.join(palette)}. {visual_medium}, no garbled text."
                 )
             )[:3800]
             asset_id = f"asset_{idx + 1}_{uuid4().hex[:6]}"
@@ -2224,9 +2323,12 @@ class CampaignCoordinator:
                 band_memory_refs=[m.memory_id for m in memories],
             )
 
+        category = _detect_product_category(req.brand_name, req.product_description)
+        is_digital = _is_digital_service_category(category)
         platform_copies: list[PlatformCopy] = []
         for idx, platform in enumerate(req.platforms):
             linked = assets[idx % len(assets)] if assets else None
+            cta = _resolve_domain_cta(category, platform, req.brand_tone)
             if platform == "linkedin":
                 headline = f"Rethinking the standard with {req.brand_name}"
                 body = (
@@ -2234,31 +2336,31 @@ class CampaignCoordinator:
                     f"Engineered with a {req.brand_tone.lower()} design philosophy to "
                     f"{req.campaign_goal.lower()} without compromise."
                 )
-                cta = "Explore the launch story"
             elif platform == "meta_ads":
                 headline = f"{req.brand_name} — Built for {req.brand_tone} Impact"
+                lead_hook = (
+                    f"Ship faster with {req.brand_name}."
+                    if is_digital
+                    else f"Upgrade your daily standard with {req.brand_name}."
+                )
                 body = (
-                    f"Upgrade your daily standard with {req.brand_name}. "
+                    f"{lead_hook} "
                     f"{req.product_description} Tailored specifically for {req.target_audience}."
                 )
-                cta = "Shop Now"
             elif platform in {"x", "twitter"}:
                 headline = f"Meet {req.brand_name}. Built different."
                 body = (
                     f"{req.product_description} Made for {req.target_audience} who refuse average."
                 )
-                cta = "Try it today"
             elif platform == "web_banner":
                 headline = f"{req.brand_name} — Built for Real Results"
                 body = f"{req.product_description}"
-                cta = "Get Started Now"
             else:
                 headline = f"Say hello to {req.brand_name}."
                 body = (
                     f"{req.product_description}\n\n"
                     f"Crafted for {req.target_audience} with a {req.brand_tone.lower()} studio aesthetic."
                 )
-                cta = "Shop the drop"
 
             headline, _ = clean_ai_slop(headline)
             body, _ = clean_ai_slop(body)
@@ -2298,7 +2400,7 @@ class CampaignCoordinator:
             email_subject_lines=[
                 f"Introducing {req.brand_name} — ready for launch",
                 f"Made for {req.target_audience}: Meet {req.brand_name}",
-                f"Inside the new {req.brand_name} drop",
+                f"Inside the new {req.brand_name} {'platform release' if is_digital else 'drop'}",
             ],
             band_memory_refs=[m.memory_id for m in memories],
         )
@@ -2340,7 +2442,11 @@ class CampaignCoordinator:
         cta_label = (
             campaign.copy_output.platform_copies[0].call_to_action
             if campaign.copy_output and campaign.copy_output.platform_copies
-            else "Shop Now"
+            else _resolve_domain_cta(
+                _detect_product_category(req.brand_name, req.product_description),
+                req.platforms[0] if req.platforms else "instagram",
+                req.brand_tone,
+            )
         )
 
         # Auto-discover generated Gemini PNG/JPG visuals for Ken Burns hero compositing

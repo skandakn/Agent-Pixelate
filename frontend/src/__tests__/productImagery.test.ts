@@ -88,5 +88,28 @@ describe("productImagery & Commercial Poster Engine", () => {
     const options = getProductVisualOptions(genericBrief, "camp_generic");
     expect(options).toHaveLength(4);
     expect(options[0].imageUrl).not.toContain("photo-1505740420928");
+    expect(options.map((o) => o.imageUrl).join(" ")).not.toContain("photo-1526170375885");
+  });
+
+  it("classifies security, fintech, and health topics cleanly with non-retail CTAs", () => {
+    const secBrief: CampaignBrief = {
+      productName: "ZeroVault Guard",
+      productDescription: "Automated SOC2 compliance and zero-trust firewall monitoring.",
+      targetAudience: "CISOs",
+      brandTone: "Bold",
+      platforms: ["LinkedIn"],
+    };
+    expect(detectProductCategory(secBrief)).toBe("cyber_security");
+    expect(getPosterMetadataForBrief(secBrief).ctaText).toBe("RUN SECURITY AUDIT →");
+
+    const finBrief: CampaignBrief = {
+      productName: "PayRail Treasury",
+      productDescription: "Instant global invoice settlements and banking APIs.",
+      targetAudience: "CFOs",
+      brandTone: "Minimalist",
+      platforms: ["LinkedIn"],
+    };
+    expect(detectProductCategory(finBrief)).toBe("fintech_finance");
+    expect(getPosterMetadataForBrief(finBrief).ctaText).toBe("START BUILDING →");
   });
 });

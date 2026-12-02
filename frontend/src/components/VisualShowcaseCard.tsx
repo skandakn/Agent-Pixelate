@@ -121,7 +121,7 @@ export function VisualShowcaseCard({
       format: "4:5 Commercial Poster",
       aspectRatio: "4:5",
       platform: (brief.platforms[0] as Platform) || "Instagram",
-      imageUrl: opt?.imageUrl || "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
+      imageUrl: opt?.imageUrl || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
       options: fallbackOptions,
       headline: posterMeta.headlines[0],
       tagline: posterMeta.tagline,
@@ -147,7 +147,7 @@ export function VisualShowcaseCard({
     setSelectedHeadlineIndex(0);
     setCustomHeadline(null);
     setIsPlayingMotion(false);
-  }, [displayCreatives.length, storyboard.length]);
+  }, [campaignId, brief.productName, displayCreatives.length, storyboard.length]);
 
   const activeCreative = displayCreatives[selectedIndex] ?? displayCreatives[0];
   const activeScene = storyboard[activeSceneIndex] ?? storyboard[0];

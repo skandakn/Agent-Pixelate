@@ -93,6 +93,7 @@ class DirectorPlan:
     rationale: str
     voiceover_script: str
     cuts: list[PlannedCut]
+    cta_label: str = "Explore Now"
 
 
 def select_director_plan(
@@ -165,8 +166,13 @@ def select_director_plan(
     cta_label = (
         campaign.copy_output.platform_copies[0].call_to_action
         if campaign.copy_output and campaign.copy_output.platform_copies
-        else "Shop Now"
+        else ""
     )
+    if not cta_label:
+        from orchestrator.workflow import _detect_product_category, _resolve_domain_cta
+
+        cat = _detect_product_category(req_model.brand_name, req_model.product_description)
+        cta_label = _resolve_domain_cta(cat, req_model.platforms[0] if req_model.platforms else "instagram", req_model.brand_tone)
     script = (req.voiceover_script or "").strip()
     if not script and req.enable_voiceover and req.voice != "none":
         script = build_voiceover_script(
@@ -195,6 +201,7 @@ def select_director_plan(
         rationale=rationale,
         voiceover_script=script,
         cuts=preset_cuts.get(req.preset, preset_cuts["social_duo"]),
+        cta_label=cta_label,
     )
 
 
@@ -366,7 +373,7 @@ class AutomatedVideoPipelineRunner:
             warmup_cta = (
                 campaign.copy_output.platform_copies[0].call_to_action
                 if campaign.copy_output and campaign.copy_output.platform_copies
-                else "Shop Now"
+                else plan.cta_label
             )
             warmup_spec = VideoRenderSpec(
                 brand_name=campaign.request.brand_name,

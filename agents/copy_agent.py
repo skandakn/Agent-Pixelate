@@ -578,10 +578,23 @@ class CopyAgent:
         ]
 
         platform_copies: list[PlatformCopy] = []
+        topic_haystack = f"{brand} {req.product_description} {req.target_audience}".lower()
+        is_digital_topic = bool(
+            re.search(
+                r"\b(saas|software|devtools|workflow|agentic|agents?|repo|repos|github|wcag|cloud|platform|api|copilot|ai|automation|security|fintech|payment|enterprise|sdk|cli|telemetry)\b",
+                topic_haystack,
+            )
+        )
         for platform in target_platforms:
             linked_id = bindings.get(platform) or bindings.get("instagram")
 
             if platform == "instagram":
+                ig_cta = "Deploy Workflow" if is_digital_topic else "Shop the Launch Drop"
+                ig_closing = (
+                    f"Tap to launch a live {brand} workspace and ship without drift."
+                    if is_digital_topic
+                    else "Tap the link in bio to claim the launch drop and tell us which frame hits hardest."
+                )
                 platform_copies.append(
                     PlatformCopy(
                         platform="instagram",
@@ -592,9 +605,9 @@ class CopyAgent:
                             f"{req.product_description}\n\n"
                             f"No muted routines. No half-measures. Just {brand} — crafted with a "
                             f"{req.brand_tone.lower()} edge for {req.target_audience} who move first.\n\n"
-                            f"Tap the link in bio to claim the launch drop and tell us which frame hits hardest."
+                            f"{ig_closing}"
                         ),
-                        call_to_action="Shop the Launch Drop",
+                        call_to_action=ig_cta,
                         hashtags=[
                             f"#{brand_slug}",
                             "#LaunchDrop",
@@ -634,6 +647,17 @@ class CopyAgent:
                 )
             elif platform == "paid_ad":
                 # PAS + AIDA high-converting Paid Social Primary Text + CTA
+                paid_cta = "Start Free Trial" if is_digital_topic else "Claim Launch Drop"
+                paid_problem = (
+                    "Every hour lost to brittle tooling and manual reviews slows releases down."
+                    if is_digital_topic
+                    else "Every minute wasted on mediocre gear costs momentum you never get back."
+                )
+                paid_close = (
+                    f"Deploy {brand} across your stack in minutes with guided onboarding."
+                    if is_digital_topic
+                    else "Claim the limited launch edition before first-batch inventory closes."
+                )
                 platform_copies.append(
                     PlatformCopy(
                         platform="paid_ad",
@@ -641,15 +665,15 @@ class CopyAgent:
                         subheadline=f"Zero compromise. Made for {req.target_audience}.",
                         body_copy=(
                             f"Tired of settling for forgettable options that slow you down? "
-                            f"Every minute wasted on mediocre gear costs momentum you never get back.\n\n"
+                            f"{paid_problem}\n\n"
                             f"Meet {brand} — {req.product_description}\n\n"
                             f"• Sharp {lead_mood.lower()} performance built specifically for {req.target_audience}\n"
-                            f"• Signature {accent_color_feel} design you spot across the room\n"
+                            f"• Signature {accent_color_feel} design that stands out cleanly\n"
                             f"• Launch-day access engineered to {req.campaign_goal.lower()}\n\n"
-                            f"Claim the limited launch edition before first-batch inventory closes."
+                            f"{paid_close}"
                         ),
-                        call_to_action="Claim Launch Drop",
-                        hashtags=[f"#{brand_slug}", "#LaunchEdition"],
+                        call_to_action=paid_cta,
+                        hashtags=[f"#{brand_slug}", "#ProductLaunch" if is_digital_topic else "#LaunchEdition"],
                         linked_asset_id=linked_id,
                     )
                 )
@@ -671,8 +695,10 @@ class CopyAgent:
             elif platform in {"x", "twitter"}:
                 short_prod = _truncate_words(req.product_description, 110).rstrip(".")
                 short_aud = _truncate_words(req.target_audience, 55)
+                x_cta = "Deploy Today" if is_digital_topic else "See the Drop"
+                x_lead = f"{brand} is live: {short_prod}" if is_digital_topic else f"{brand} just dropped: {short_prod}"
                 x_body = _truncate_words(
-                    f"{brand} just dropped: {short_prod} Sculpted in {accent_color_feel} contrast for {short_aud}.",
+                    f"{x_lead} Sculpted in {accent_color_feel} contrast for {short_aud}.",
                     255,
                 )
                 platform_copies.append(
@@ -681,7 +707,7 @@ class CopyAgent:
                         headline=f"Meet {brand}. Zero filler.",
                         subheadline=f"Built for {short_aud}.",
                         body_copy=x_body,
-                        call_to_action="See the Drop",
+                        call_to_action=x_cta,
                         hashtags=[f"#{brand_slug}", "#LaunchDay"],
                         linked_asset_id=linked_id,
                     )
@@ -705,8 +731,8 @@ class CopyAgent:
         email_subject_lines = [
             f"Cut through the dark: Meet {brand}",
             f"Built for {req.target_audience} — {brand} is live",
-            f"Inside the {accent_color_feel} drop ({brand})",
-            f"First-batch access to {brand} ends soon",
+            f"Inside the {accent_color_feel} {'release' if is_digital_topic else 'drop'} ({brand})",
+            f"{'Launch workspace access' if is_digital_topic else 'First-batch access'} to {brand} is live",
         ]
 
         return CopyDraftPlan(

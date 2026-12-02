@@ -16,8 +16,10 @@ import {
 import { CreativeMotif, generateCreativeSvg } from "@/lib/creativeArt";
 import {
   detectProductCategory,
+  getDomainCta,
   getPosterMetadataForBrief,
   getProductVisualOptions,
+  isDigitalServiceCategory,
 } from "@/lib/productImagery";
 
 export const DEMO_PRESETS: DemoPreset[] = [
@@ -246,6 +248,10 @@ export function buildSimulatedCampaignAssets(
   const audience = brief.targetAudience.trim() || "modern digital consumers";
   const tone = brief.brandTone;
 
+  const detectedCategory = detectProductCategory(brief);
+  const isDigital = isDigitalServiceCategory(detectedCategory);
+  const domainCta = getDomainCta(brief, "Shop Now");
+
   const visualOptions = getProductVisualOptions(brief, campaignId);
   const posterMeta = getPosterMetadataForBrief(brief);
   const h1 = posterMeta.headlines[0] || `${product.toUpperCase()} REIMAGINED.`;
@@ -333,7 +339,7 @@ export function buildSimulatedCampaignAssets(
       headline: posterMeta.headlines[1] || h2,
       tagline: posterMeta.tagline,
       badge: "PERFORMANCE AD // CONVERSION 01",
-      ctaText: "SHOP THE DROP →",
+      ctaText: posterMeta.ctaText,
       features: posterMeta.features,
       posterTheme: "swiss",
       lighting: lifestyleOpt.lighting ?? "Volumetric top key light with glowing accent halo around signature feature",
@@ -458,7 +464,9 @@ export function buildSimulatedCampaignAssets(
       variantLabel: "Reels / Storyboard Caption",
       hook: `Three seconds is all it takes to feel the difference.`,
       body: `Built for ${audience.toLowerCase()} who obsess over the small rituals that power great days. Watch the 15-second launch film and tell us which detail caught your eye first.`,
-      callToAction: "Comment 'DROP' for early studio access & launch-week perks.",
+      callToAction: isDigital
+        ? "Comment 'DEMO' for live walkthrough access & setup guide."
+        : "Comment 'DROP' for early studio access & launch-week perks.",
       bestTimeToPost: "Wed & Sun · 11:30 AM local",
       estimatedEngagement: "9.1% Share Rate",
     },
@@ -482,8 +490,10 @@ export function buildSimulatedCampaignAssets(
       angle: "Hero Benefit · Direct Conversion",
       headline: `${product} — ${h1.slice(0, 34)}`,
       primaryText: `Upgrade your daily standard with ${product}. ${brief.productDescription.slice(0, 155)}... Built specifically for ${audience.split(",")[0].trim().toLowerCase()}.`,
-      description: `${tone} design. Ships with 30-day studio guarantee.`,
-      ctaLabel: "Shop Now",
+      description: isDigital
+        ? `${tone} architecture. Guided onboarding in minutes.`
+        : `${tone} design. Ships with 30-day studio guarantee.`,
+      ctaLabel: domainCta,
       displayUrl: `${cleanDomain}.com/launch`,
       creativeIndex: 1,
     },
@@ -492,7 +502,9 @@ export function buildSimulatedCampaignAssets(
       angle: "Curiosity Hook · Retargeting",
       headline: `Still settling for ordinary? Meet ${product}.`,
       primaryText: `Every detail of ${product} was art-directed and engineered to eliminate friction from your routine. See why early adopters are switching in record numbers.`,
-      description: "Limited first-batch release · Free express shipping",
+      description: isDigital
+        ? "Enterprise security ready · Instant team rollout"
+        : "Limited first-batch release · Free express shipping",
       ctaLabel: "Learn More",
       displayUrl: `${cleanDomain}.com/discover`,
       creativeIndex: 0,
@@ -542,7 +554,7 @@ export function buildSimulatedCampaignAssets(
       promptSummary: `Cinematic 24fps promo with ${primaryHex} & ${accentHex} lighting, Ken Burns hero framing, and AI voiceover narration.`,
       hasVoiceover: true,
       voiceName: tone === "Bold" ? "David Executive" : "Aria Studio",
-      voiceoverScript: `Introducing ${brief.productName}. Built for ${audience.slice(0, 40)}. Experience the drop today.`,
+      voiceoverScript: `Introducing ${brief.productName}. Built for ${audience.slice(0, 40)}. ${isDigital ? `${domainCta} today.` : "Experience the drop today."}`,
     },
     {
       id: `vid_reels_${campaignId}`,
