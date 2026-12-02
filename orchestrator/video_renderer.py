@@ -243,12 +243,17 @@ def build_voiceover_script(spec: VideoRenderSpec) -> str:
 
     cta = spec.cta_label.strip().rstrip(".!?")
 
-    b1 = f"Introducing {brand}. {hook}."
-    b2 = f"{short_desc}."
-    b3 = f"Built for {aud}."
-    b4 = f"{tagline}. {cta} today."
+    b1 = f"{hook}." if brand.lower() in hook.lower() else f"Introducing {brand}. {hook}."
+    b2 = f"{short_desc}." if short_desc else ""
+    b3 = f"Built for {aud}." if aud else ""
 
-    return f"{b1} {b2} {b3} {b4}"
+    # Avoid repeating the description when tagline is derived from the same lead sentence
+    desc_words = {w.strip(".,!?:;").lower() for w in short_desc.split() if len(w) > 3}
+    tag_words = {w.strip(".,!?:;").lower() for w in tagline.split() if len(w) > 3}
+    overlap = len(desc_words & tag_words) / max(1, len(tag_words))
+    b4 = f"{cta} today." if (not tagline or overlap >= 0.45) else f"{tagline}. {cta} today."
+
+    return " ".join(part for part in (b1, b2, b3, b4) if part)
 
 
 def build_voiceover_beats(spec: VideoRenderSpec) -> list[dict[str, str]]:

@@ -866,6 +866,7 @@ export function VideoStudioPlayer({
       audioRef.current.playbackRate = playbackSpeed;
     }
     if (playerMode === "mp4" && activeVideo) {
+      stopSpeechNarration();
       const vid = videoRef.current;
       if (vid) {
         vid.playbackRate = playbackSpeed;
@@ -883,10 +884,11 @@ export function VideoStudioPlayer({
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [drawFrame, isPlayingCanvas, playerMode, activeVideo, playbackSpeed, volume, isMuted]);
+  }, [drawFrame, isPlayingCanvas, playerMode, activeVideo, playbackSpeed, volume, isMuted, stopSpeechNarration]);
 
   const togglePlayback = () => {
     if (playerMode === "mp4" && videoRef.current) {
+      stopSpeechNarration();
       if (videoRef.current.paused) {
         videoRef.current.muted = isMuted;
         void videoRef.current.play().catch(() => {
