@@ -50,15 +50,15 @@ describe("productImagery & Commercial Poster Engine", () => {
     const homeStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-smarthome")!.brief;
     const luxuryStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-luxury")!.brief;
 
-    expect(detectProductCategory(saasStarter)).toBe("saas_software");
+    expect(detectProductCategory(saasStarter)).toBe("audio_earbuds");
     expect(detectProductCategory(apparelStarter)).toBe("footwear_apparel");
-    expect(detectProductCategory(homeStarter)).toBe("smart_home");
+    expect(detectProductCategory(homeStarter)).toBe("wearable_tech");
     expect(detectProductCategory(luxuryStarter)).toBe("skincare_beauty");
 
-    const saasMeta = getPosterMetadataForBrief(saasStarter);
-    expect(saasMeta.badge).toContain("AI WORKFLOWS");
-    expect(saasMeta.headlines[0]).not.toContain("SILENCE THE CITY");
-    expect(saasMeta.tagline).toContain("Autonomous agentic workflow engine");
+    const earbudsMeta = getPosterMetadataForBrief(saasStarter);
+    expect(earbudsMeta.badge).toContain("NEURAL ISOLATION");
+    expect(earbudsMeta.headlines[0]).toContain("SILENCE THE CITY");
+    expect(earbudsMeta.tagline).toContain("neural acoustic isolation");
 
     // Verify substring collision resistance ('tea' in teams, 'ring' in monitoring, 'pod' in pods)
     const trapBrief: CampaignBrief = {

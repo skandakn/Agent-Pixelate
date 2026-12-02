@@ -65,16 +65,16 @@ export const CUSTOM_STARTER_TEMPLATES: CustomStarterTemplate[] = [
   },
   {
     id: "starter-saas",
-    category: "AI SaaS & DevTools",
-    badge: "TECH / B2B",
+    category: "Earbuds Campaign",
+    badge: "AUDIO",
     brief: {
-      productName: "AetherFlow AI",
+      productName: "Aether Pods Pro",
       productDescription:
-        "Autonomous agentic workflow engine for engineering teams. Dispatches multi-agent PR reviews in 12 seconds, verifies WCAG accessibility, and auto-syncs zero-drift architectural documentation across enterprise repos.",
+        "Ultra-low-latency AI noise-canceling earbuds powered by real-time neural acoustic isolation, spatial studio mastering, and 42-hour battery life.",
       targetAudience:
-        "Engineering directors, staff platform architects, and high-velocity developer teams",
+        "Creative directors, deep-work engineers, frequent flyers, and audiophile creators",
       brandTone: "Bold",
-      platforms: ["LinkedIn", "Meta Ads"],
+      platforms: ["Instagram", "LinkedIn", "Meta Ads"],
       requireHandoffApproval: false,
     },
   },
@@ -95,14 +95,14 @@ export const CUSTOM_STARTER_TEMPLATES: CustomStarterTemplate[] = [
   },
   {
     id: "starter-smarthome",
-    category: "Smart Home Hardware",
-    badge: "INTERIOR",
+    category: "Watch Campaign",
+    badge: "WEARABLE",
     brief: {
-      productName: "Solafide Ambient Hub",
+      productName: "Chronos Titanium Watch",
       productDescription:
-        "Minimalist machined aluminum smart climate and ambient lighting orchestrator featuring an edge-AI voice dial, matte OLED status lens, and local cryptographic privacy mesh.",
+        "Aerospace titanium smartwatch featuring sapphire crystal OLED display, continuous biometric heart-rate tracking, and 7-day extended battery endurance.",
       targetAudience:
-        "Architects, minimal design purists, smart home hobbyists, and audiophile interior designers",
+        "Endurance athletes, industrial design purists, and modern executives",
       brandTone: "Minimalist",
       platforms: ["Instagram", "LinkedIn", "Meta Ads"],
       requireHandoffApproval: false,

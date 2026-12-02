@@ -150,12 +150,7 @@ export function TopNav({
               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
               <span>CAMPAIGN READY</span>
             </motion.div>
-          ) : (
-            <div className="flex items-center gap-2 border-2 border-black bg-black/5 px-3 py-1 font-semibold text-black/70">
-              <span className="h-2 w-2 rounded-full bg-black/40" />
-              <span>STUDIO IDLE</span>
-            </div>
-          )}
+          ) : null}
         </div>
 
         {/* Right: Controls */}
