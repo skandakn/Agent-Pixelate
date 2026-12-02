@@ -32,8 +32,7 @@ jobs:
 
       - name: Install FFmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          timeout 90s bash -c 'sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=2 update && sudo apt-get -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=2 install -y --no-install-recommends ffmpeg' || echo "::warning::Ubuntu apt mirror timed out; imageio-ffmpeg fallback active"
 
       - name: Install Backend Dependencies
         run: |
