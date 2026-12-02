@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { motion } from "framer-motion";
 import { Download, LogOut, Plus, SlidersHorizontal, Sparkles, Wifi, WifiOff } from "lucide-react";
 import { CampaignAssets, CampaignStatus, ConnectionMode } from "@/types/campaign";
 import { cn } from "@/lib/utils";
@@ -69,18 +70,86 @@ export function TopNav({
           </div>
         </div>
 
-        {/* Center: Minimal Status Badge */}
+        {/* Center: Animated Agent Status Badge */}
         <div className="hidden items-center gap-2 font-mono text-xs md:flex">
           {status === "running" ? (
+            <motion.div
+              data-testid="topnav-running-badge"
+              initial={{ opacity: 0.9, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.25 }}
+              className="relative flex items-center gap-2.5 overflow-hidden border-2 border-black bg-[#0B0F17] px-3.5 py-1.5 font-bold text-white shadow-[3px_3px_0px_#10B981]"
+            >
+              {/* Sweeping emerald/cyan light sheen */}
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#10B981]/25 to-transparent skew-x-[-18deg]"
+                animate={{ x: ["-60%", "340%"] }}
+                transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+              />
+
+              {/* Dual-ring radar beacon */}
+              <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-80" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#34D399]" />
+              </span>
+
+              {/* Rotating Sparkles crest + kinetic label */}
+              <motion.span
+                aria-hidden="true"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 3.5, repeat: Infinity, ease: "linear" }}
+                className="inline-flex text-[#22D3EE]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+              </motion.span>
+
+              <span className="relative z-10 tracking-wide text-white">
+                AGENTS GENERATING CAMPAIGN
+              </span>
+
+              {/* Micro live neural equalizer bars */}
+              <span aria-hidden="true" className="relative z-10 flex h-3 items-end gap-0.5">
+                {[0.4, 1.0, 0.65, 0.9].map((peak, idx) => (
+                  <motion.span
+                    key={idx}
+                    className="w-0.5 rounded-full bg-[#10B981]"
+                    animate={{ height: ["4px", `${Math.round(peak * 12)}px`, "4px"] }}
+                    transition={{
+                      duration: 0.75,
+                      repeat: Infinity,
+                      delay: idx * 0.14,
+                      ease: "easeInOut",
+                    }}
+                  />
+                ))}
+              </span>
+
+              {/* Sliding laser bottom track */}
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-gradient-to-r from-[#10B981] via-[#22D3EE] to-[#8B5CF6]"
+                animate={{ x: ["-100%", "220%"] }}
+                transition={{ duration: 1.35, repeat: Infinity, ease: "linear" }}
+              />
+            </motion.div>
+          ) : status === "awaiting_approval" ? (
             <div className="flex items-center gap-2 border-2 border-black bg-[#FEF3C7] px-3 py-1 font-bold text-black shadow-[2px_2px_0px_#000000]">
-              <span className="h-2 w-2 animate-ping rounded-full bg-[#F59E0B]" />
-              <span>AGENTS GENERATING CAMPAIGN...</span>
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#D97706] opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#F59E0B]" />
+              </span>
+              <span>AWAITING APPROVAL GATE</span>
             </div>
           ) : status === "completed" ? (
-            <div className="flex items-center gap-2 border-2 border-black bg-[#D1FAE5] px-3 py-1 font-bold text-black shadow-[2px_2px_0px_#000000]">
+            <motion.div
+              initial={{ scale: 0.96, opacity: 0.85 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="flex items-center gap-2 border-2 border-black bg-[#D1FAE5] px-3 py-1 font-bold text-black shadow-[2px_2px_0px_#000000]"
+            >
               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
               <span>CAMPAIGN READY</span>
-            </div>
+            </motion.div>
           ) : (
             <div className="flex items-center gap-2 border-2 border-black bg-black/5 px-3 py-1 font-semibold text-black/70">
               <span className="h-2 w-2 rounded-full bg-black/40" />

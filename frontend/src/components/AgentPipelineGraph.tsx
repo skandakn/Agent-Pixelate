@@ -116,22 +116,30 @@ export function AgentPipelineGraph({
       {/* Sleek Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-[#FBFBFD] px-5 py-3">
         <div className="flex items-center gap-2.5">
-          <span
-            className={cn(
-              "h-2 w-2 rounded-full",
-              status === "running"
-                ? "animate-pulse bg-amber-500"
-                : status === "completed"
-                  ? "bg-emerald-500"
-                  : "bg-neutral-300"
-            )}
-          />
+          {status === "running" ? (
+            <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-80" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
+          ) : (
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                status === "completed" ? "bg-emerald-500" : "bg-neutral-300"
+              )}
+            />
+          )}
           <span className="text-xs font-semibold text-[#1D1D1F]">
             Pipeline
           </span>
-          <span className="text-xs text-neutral-400">
+          <span
+            className={cn(
+              "text-xs",
+              status === "running" ? "font-medium text-emerald-700" : "text-neutral-400"
+            )}
+          >
             {status === "running"
-              ? "Executing stages..."
+              ? "Orchestrating agents live..."
               : status === "completed"
                 ? "All stages complete"
                 : "Ready to launch"}
@@ -182,26 +190,42 @@ export function AgentPipelineGraph({
                     )
                   }
                   className={cn(
-                    "group relative flex w-[100px] shrink-0 flex-col items-center rounded-xl border p-2.5 text-center transition-all",
+                    "group relative flex w-[100px] shrink-0 flex-col items-center overflow-hidden rounded-xl border p-2.5 text-center transition-all",
                     nodeState === "active"
-                      ? "border-neutral-900 bg-neutral-900 text-white shadow-sm"
+                      ? "border-emerald-500 bg-[#0B0F17] text-white shadow-[0_0_20px_rgba(16,185,129,0.28)]"
                       : nodeState === "completed"
                         ? "border-emerald-300 bg-emerald-50 text-neutral-900"
                         : "border-black/[0.08] bg-[#FBFBFD] text-neutral-700 hover:bg-neutral-100/70",
                     isSelected && "ring-2 ring-neutral-400"
                   )}
                 >
+                  {nodeState === "active" && (
+                    <motion.div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-emerald-400/15 to-transparent"
+                      animate={{ x: ["-100%", "100%"] }}
+                      transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
+                    />
+                  )}
                   <div
                     className={cn(
                       "relative mb-1 flex h-7 w-7 items-center justify-center rounded-lg text-xs",
                       nodeState === "active"
-                        ? "bg-white/20 text-white"
+                        ? "bg-emerald-500/20 text-emerald-300"
                         : nodeState === "completed"
                           ? "bg-emerald-600 text-white"
                           : "bg-neutral-200/80 text-neutral-700"
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    {nodeState === "active" && (
+                      <motion.span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-lg border border-emerald-400"
+                        animate={{ scale: [1, 1.35], opacity: [0.85, 0] }}
+                        transition={{ duration: 1.2, repeat: Infinity, ease: "easeOut" }}
+                      />
+                    )}
+                    <Icon className="relative z-10 h-3.5 w-3.5" />
                   </div>
 
                   <span
@@ -215,14 +239,14 @@ export function AgentPipelineGraph({
                   <span
                     className={cn(
                       "text-[10px]",
-                      nodeState === "active" ? "text-neutral-200" : "text-neutral-600"
+                      nodeState === "active" ? "text-emerald-300" : "text-neutral-600"
                     )}
                   >
-                    {node.sublabel}
+                    {nodeState === "active" ? "Running..." : node.sublabel}
                   </span>
                 </button>
 
-                {/* Minimal Connector Line */}
+                {/* Animated Connector Track */}
                 {index < PIPELINE_NODES.length - 1 && (
                   <div className="relative h-0.5 flex-1 rounded-full bg-neutral-100 overflow-hidden">
                     {getNodeStatus(index) === "completed" && (
@@ -230,12 +254,12 @@ export function AgentPipelineGraph({
                     )}
                     {getNodeStatus(index) === "active" && (
                       <motion.div
-                        className="h-full w-1/2 bg-neutral-900"
-                        animate={{ x: ["0%", "100%", "0%"] }}
+                        className="h-full w-2/3 bg-gradient-to-r from-emerald-400 via-cyan-400 to-violet-500"
+                        animate={{ x: ["-60%", "160%"] }}
                         transition={{
-                          duration: 1.5,
+                          duration: 1.15,
                           repeat: Infinity,
-                          ease: "easeInOut",
+                          ease: "linear",
                         }}
                       />
                     )}
