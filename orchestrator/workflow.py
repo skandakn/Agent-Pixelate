@@ -2043,11 +2043,11 @@ class CampaignCoordinator:
                 trigger_mentions=False,
             )
 
-        # Schedule cinematic 24fps H.264 MP4 rendering asynchronously so creatives & copy finish immediately!
-        auto_video_enabled = os.environ.get("AUTO_RENDER_VIDEO", "true").strip().lower() not in {
-            "0",
-            "false",
-            "no",
+        # Only pre-render background MP4 if AUTO_RENDER_VIDEO=true; otherwise render fast on-demand in Video Studio
+        auto_video_enabled = os.environ.get("AUTO_RENDER_VIDEO", "false").strip().lower() in {
+            "1",
+            "true",
+            "yes",
         }
         if (
             auto_video_enabled
@@ -2359,7 +2359,7 @@ class CampaignCoordinator:
             aspect_ratio=aspect_ratio,
             shot_style=shot_style,
             duration_sec=8.0,
-            fps=24,
+            fps=20,
             hero_image_paths=resolved_heroes,
             enable_voiceover=enable_voiceover,
             voice=voice,

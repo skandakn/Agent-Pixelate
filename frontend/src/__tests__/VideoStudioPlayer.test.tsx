@@ -124,4 +124,39 @@ describe("VideoStudioPlayer", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("places Render Video action bar at the top above the player and invokes onRenderCustomCut", () => {
+    const preset = DEMO_PRESETS[0];
+    const onRenderCustomCut = vi.fn();
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_top_cta"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        renderError={null}
+        onRenderCustomCut={onRenderCustomCut}
+      />
+    );
+
+    const renderBar = screen.getByTestId("video-studio-render-bar");
+    const auditionBtn = screen.getByRole("button", { name: /Audition Voice/i });
+    const renderBtn = screen.getByRole("button", { name: /Render Video \(16:9 MP4\)/i });
+
+    expect(
+      renderBar.compareDocumentPosition(auditionBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(renderBtn);
+    expect(onRenderCustomCut).toHaveBeenCalledTimes(1);
+    expect(onRenderCustomCut).toHaveBeenCalledWith(
+      "16:9",
+      "obsidian_cinema",
+      expect.objectContaining({
+        enableVoiceover: true,
+        enableCharacter: true,
+      })
+    );
+  });
 });

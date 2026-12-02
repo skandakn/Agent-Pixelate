@@ -747,6 +747,15 @@ export function VideoStudioPlayer({
   );
 
   const activeVideo = videos[activeVideoIndex] ?? videos[0];
+  const prevVideoCountRef = useRef(videos.length);
+
+  useEffect(() => {
+    if (videos.length > prevVideoCountRef.current) {
+      setActiveVideoIndex(videos.length - 1);
+      setPlayerMode("mp4");
+    }
+    prevVideoCountRef.current = videos.length;
+  }, [videos.length]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -851,6 +860,80 @@ export function VideoStudioPlayer({
 
   return (
     <div className="space-y-4 font-sans">
+      {/* Top On-Demand Render Video Bar (shown only inside Video Studio) */}
+      <div
+        data-testid="video-studio-render-bar"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-[#FBFBFD] px-4 py-2.5 shadow-sm"
+      >
+        <div className="flex flex-col">
+          <span className="text-xs font-semibold text-[#1D1D1F]">
+            Render Video ({aspectRatio})
+          </span>
+          <span className="font-mono text-[11px] text-neutral-500">
+            {isLiveBackend && campaignId
+              ? `${selectedRecipe.label} · ${enableCharacter ? `Host ${selectedAvatar.toUpperCase()}` : "No Host"} · ${enableVoiceover ? "Voiceover ON" : "Muted"}`
+              : "60fps Canvas Kinetic Preview with WebM capture & synchronized voiceover"}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isLiveBackend && campaignId ? (
+            <button
+              type="button"
+              disabled={isRenderingCut}
+              onClick={() =>
+                onRenderCustomCut(aspectRatio, shotStyle, {
+                  enableVoiceover,
+                  voice: selectedVoice,
+                  voiceoverScript: effectiveScript,
+                  enableCharacter,
+                  characterAvatar: selectedAvatar,
+                  characterPosition,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 shadow-sm transition disabled:opacity-50"
+            >
+              {isRenderingCut ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>RENDERING MP4...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
+                  <span>
+                    Render Video ({aspectRatio} MP4){enableCharacter ? ` + Host ${selectedAvatar.toUpperCase()}` : ""}
+                  </span>
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isRecordingWebm}
+              onClick={handleRecordClientWebm}
+              className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 shadow-sm transition disabled:opacity-50"
+            >
+              {isRecordingWebm ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>RECORDING 5S WEBM...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>SAVE .WEBM</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {renderError && (
+        <p className="font-mono text-xs font-bold text-red-500">{renderError}</p>
+      )}
+
       {/* 0. Studio Mode / Format / Shot Recipe Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#FBFBFD] px-3.5 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1452,72 +1535,6 @@ export function VideoStudioPlayer({
             </div>
           )}
         </div>
-
-        {/* Render CTAs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
-          <span className="font-mono text-xs text-neutral-500">
-            {isLiveBackend && campaignId
-              ? "FastAPI orchestrator renders beat-synced H.264 MP4 with FFmpeg & character overlays"
-              : "60fps Canvas Kinetic Preview with WebM capture & synchronized voiceover"}
-          </span>
-
-          <div className="flex items-center gap-2">
-            {isLiveBackend && campaignId ? (
-              <button
-                type="button"
-                disabled={isRenderingCut}
-                onClick={() =>
-                  onRenderCustomCut(aspectRatio, shotStyle, {
-                    enableVoiceover,
-                    voice: selectedVoice,
-                    voiceoverScript: effectiveScript,
-                    enableCharacter,
-                    characterAvatar: selectedAvatar,
-                    characterPosition,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 shadow-sm transition disabled:opacity-50"
-              >
-                {isRenderingCut ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>RENDERING MP4...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
-                    <span>
-                      RENDER {aspectRatio} MP4{enableCharacter ? ` + Host ${selectedAvatar.toUpperCase()}` : ""}
-                    </span>
-                  </>
-                )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={isRecordingWebm}
-                onClick={handleRecordClientWebm}
-                className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 shadow-sm transition disabled:opacity-50"
-              >
-                {isRecordingWebm ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>RECORDING 5S WEBM...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-3.5 w-3.5" />
-                    <span>SAVE .WEBM</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {renderError && (
-          <p className="font-mono text-xs font-bold text-red-500">{renderError}</p>
-        )}
       </div>
     </div>
   );

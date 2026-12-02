@@ -34,9 +34,12 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 logger = logging.getLogger(__name__)
 
-# In-memory waveform caches to eliminate repeated synthesis latency
+# In-memory waveform & sprite caches to eliminate repeated synthesis/GaussianBlur latency
 _SOUNDTRACK_CACHE: dict[tuple[float, str], bytes] = {}
 _VOICEOVER_CACHE: dict[tuple[str, str, str, float], bytes] = {}
+_FLARE_CACHE: dict[tuple[int, int, tuple[int, int, int]], Image.Image] = {}
+_MASK_CACHE: dict[tuple[int, int, int], Image.Image] = {}
+_SHADOW_CACHE: dict[tuple[int, int], Image.Image] = {}
 
 ShotStyle = Literal[
     "obsidian_cinema",
@@ -728,13 +731,19 @@ def _synthesize_edge_tts_mp3(
     rate_str = f"{rate_pct:+d}%"
 
     def _runner() -> bytes:
-        return asyncio.run(_stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str))
+        async def _timed() -> bytes:
+            return await asyncio.wait_for(
+                _stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str),
+                timeout=5.0,
+            )
+
+        return asyncio.run(_timed())
 
     try:
         try:
             asyncio.get_running_loop()
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                data = pool.submit(_runner).result(timeout=15.0)
+                data = pool.submit(_runner).result(timeout=6.0)
         except RuntimeError:
             data = _runner()
         return data if data and len(data) > 256 else None
@@ -1181,37 +1190,45 @@ def _draw_anamorphic_flare(
     color_rgb: tuple[int, int, int],
     intensity: float,
 ) -> None:
-    """Optical anamorphic horizontal streak flare on transition cuts (video-shotcraft & visual-skills)."""
-    if intensity <= 0.03:
+    """Optical anamorphic horizontal streak flare on transition cuts (cached per intensity bucket)."""
+    if intensity <= 0.04:
         return
-    flare_h = max(24, int(48 * intensity))
-    flare = Image.new("RGBA", (width, flare_h), (0, 0, 0, 0))
-    fd = ImageDraw.Draw(flare, "RGBA")
-    mid_y = flare_h // 2
-    alpha = int(min(255, max(0, intensity * 240)))
+    bucket = max(1, min(8, round(intensity * 8)))
+    cache_key = (width, bucket, color_rgb)
+    blurred = _FLARE_CACHE.get(cache_key)
+    if blurred is None:
+        q_i = bucket / 8.0
+        flare_h = max(24, int(48 * q_i))
+        flare = Image.new("RGBA", (width, flare_h), (0, 0, 0, 0))
+        fd = ImageDraw.Draw(flare, "RGBA")
+        mid_y = flare_h // 2
+        alpha = int(min(255, max(0, q_i * 240)))
 
-    # Horizontal anamorphic laser beam
-    line_h = max(2, int(4 * intensity))
-    fd.rectangle(
-        (0, mid_y - line_h // 2, width, mid_y + line_h // 2),
-        fill=(*color_rgb, int(alpha * 0.72)),
-    )
+        line_h = max(2, int(4 * q_i))
+        fd.rectangle(
+            (0, mid_y - line_h // 2, width, mid_y + line_h // 2),
+            fill=(*color_rgb, int(alpha * 0.72)),
+        )
 
-    # Hot white optical core
-    core_w = max(40, int(width * 0.26 * intensity))
-    fd.ellipse(
-        (cx - core_w // 2, mid_y - flare_h // 2, cx + core_w // 2, mid_y + flare_h // 2),
-        fill=(255, 255, 255, alpha),
-    )
+        core_w = max(40, int(width * 0.26 * q_i))
+        fd.ellipse(
+            (width // 2 - core_w // 2, mid_y - flare_h // 2, width // 2 + core_w // 2, mid_y + flare_h // 2),
+            fill=(255, 255, 255, alpha),
+        )
 
-    # Diffuse colored halo
-    halo_w = max(80, int(width * 0.52 * intensity))
-    fd.ellipse(
-        (cx - halo_w // 2, mid_y - flare_h // 3, cx + halo_w // 2, mid_y + flare_h // 3),
-        fill=(*color_rgb, int(alpha * 0.45)),
-    )
-    blurred = flare.filter(ImageFilter.GaussianBlur(radius=max(1.0, 3.2 * intensity)))
-    canvas.paste(blurred, (0, int(cy - mid_y)), blurred)
+        halo_w = max(80, int(width * 0.52 * q_i))
+        fd.ellipse(
+            (width // 2 - halo_w // 2, mid_y - flare_h // 3, width // 2 + halo_w // 2, mid_y + flare_h // 3),
+            fill=(*color_rgb, int(alpha * 0.45)),
+        )
+        blurred = flare.filter(ImageFilter.GaussianBlur(radius=max(1.0, 3.0 * q_i)))
+        if len(_FLARE_CACHE) > 48:
+            _FLARE_CACHE.clear()
+        _FLARE_CACHE[cache_key] = blurred
+
+    mid_y = blurred.height // 2
+    x_offset = int(cx - width / 2)
+    canvas.paste(blurred, (x_offset, int(cy - mid_y)), blurred)
 
 
 def _draw_cinematic_subtitles(
@@ -1283,6 +1300,32 @@ def _draw_camera_gate_telemetry(
     overlay.line((x1, y1, x1, y1 - bracket_len), fill=col, width=2)
 
 
+def _get_rounded_mask(w: int, h: int, radius: int) -> Image.Image:
+    key = (w, h, radius)
+    mask = _MASK_CACHE.get(key)
+    if mask is None:
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, w, h), radius=radius, fill=255)
+        if len(_MASK_CACHE) > 32:
+            _MASK_CACHE.clear()
+        _MASK_CACHE[key] = mask
+    return mask
+
+
+def _get_shadow_plate(w: int, h: int) -> Image.Image:
+    key = (w, h)
+    shadow = _SHADOW_CACHE.get(key)
+    if shadow is None:
+        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(shadow, "RGBA").rounded_rectangle(
+            (4, 8, w - 2, h - 2), radius=18, fill=(0, 0, 0, 88)
+        )
+        if len(_SHADOW_CACHE) > 32:
+            _SHADOW_CACHE.clear()
+        _SHADOW_CACHE[key] = shadow
+    return shadow
+
+
 def _paste_ken_burns_hero_card(
     canvas: Image.Image,
     hero_img: Image.Image,
@@ -1341,9 +1384,7 @@ def _paste_ken_burns_hero_card(
         cd.rectangle((0, 0, framed_w - 1, framed_h - 1), fill=(24, 24, 27, 255), outline=(24, 24, 27, 255), width=2)
         card.paste(resized, (pad, pad))
     elif shot_style == "cyberpunk_neon":
-        mask = Image.new("L", (card_w, card_h), 0)
-        md = ImageDraw.Draw(mask)
-        md.rounded_rectangle((0, 0, card_w, card_h), radius=14, fill=255)
+        mask = _get_rounded_mask(card_w, card_h, 14)
         cd.rounded_rectangle(
             (0, 0, framed_w - 1, framed_h - 1),
             radius=18,
@@ -1353,9 +1394,7 @@ def _paste_ken_burns_hero_card(
         )
         card.paste(resized, (pad, pad), mask)
     elif shot_style == "golden_hour_film":
-        mask = Image.new("L", (card_w, card_h), 0)
-        md = ImageDraw.Draw(mask)
-        md.rounded_rectangle((0, 0, card_w, card_h), radius=12, fill=255)
+        mask = _get_rounded_mask(card_w, card_h, 12)
         cd.rounded_rectangle(
             (0, 0, framed_w - 1, framed_h - 1),
             radius=15,
@@ -1365,9 +1404,7 @@ def _paste_ken_burns_hero_card(
         )
         card.paste(resized, (pad, pad), mask)
     else:
-        mask = Image.new("L", (card_w, card_h), 0)
-        md = ImageDraw.Draw(mask)
-        md.rounded_rectangle((0, 0, card_w, card_h), radius=18, fill=255)
+        mask = _get_rounded_mask(card_w, card_h, 18)
         cd.rounded_rectangle(
             (0, 0, framed_w - 1, framed_h - 1),
             radius=21,
@@ -1383,9 +1420,7 @@ def _paste_ken_burns_hero_card(
     # Soft drop shadow
     paste_x = int(cx - card.width / 2)
     paste_y = int(cy - card.height / 2)
-    shadow = Image.new("RGBA", (card.width, card.height), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow, "RGBA")
-    sd.rounded_rectangle((4, 8, card.width - 2, card.height - 2), radius=18, fill=(0, 0, 0, 88))
+    shadow = _get_shadow_plate(card.width, card.height)
     canvas.paste(shadow, (paste_x + 4, paste_y + 10), shadow)
     canvas.paste(card, (paste_x, paste_y), card)
 
@@ -2183,69 +2218,75 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         "mono_xs": _load_font(13, bold=True, mono=True),
     }
 
-    # Pre-render static canvas texture (halftone for Vox, architectural grid for Ink Press, dot-grid for Cinema)
-    base_canvas = Image.new("RGBA", (width, height), (*bg_rgb, 255))
-    base_draw = ImageDraw.Draw(base_canvas, "RGBA")
-    if spec.shot_style == "vox_collage":
-        # Subtle editorial halftone dot matrix
-        for gx in range(12, width, 18):
-            for gy in range(12, height, 18):
-                base_draw.ellipse((gx, gy, gx + 2, gy + 2), fill=(28, 25, 23, 18))
-    elif spec.shot_style == "ink_press":
-        # Swiss architectural hairline rules
-        for gx in range(0, width, 80):
-            base_draw.line((gx, 0, gx, height), fill=(24, 24, 27, 14), width=1)
-        for gy in range(0, height, 80):
-            base_draw.line((0, gy, width, gy), fill=(24, 24, 27, 14), width=1)
-    else:
-        for gx in range(18, width, 36):
-            for gy in range(18, height, 36):
-                base_draw.rectangle((gx, gy, gx + 1, gy + 1), fill=(255, 255, 255, 22))
-
-    glow_size = int(min(width, height) * 1.15)
-    glow_primary = _make_glow_sprite(
-        glow_size,
-        primary_rgb,
-        125 if spec.shot_style != "luxury_editorial" else 90,
-    )
-    glow_accent = _make_glow_sprite(int(glow_size * 0.9), accent_rgb, 95)
-    vignette = _make_vignette_overlay(width, height, strength=65 if is_light_ground else 135)
-    grain_tiles = _make_film_grain_tiles(width, height, count=3)
-    cinematic_motes = _make_floating_cinematic_motes(count=28)
-    vo_beats = build_voiceover_beats(spec) if spec.enable_voiceover else []
-
-    # Pre-composite optical vignette and film grain into ready finishing tiles (cuts per-frame alpha blits in half)
-    finishing_tiles: list[Image.Image] = []
-    for g in grain_tiles:
-        f = vignette.copy()
-        f.paste(g, (0, 0), g)
-        finishing_tiles.append(f)
-
-    # Precompute layout geometry & wrapped typography once across the entire video run
-    pad = int(min(width, height) * 0.045)
-    layout = _prepare_layout(spec, fonts, width, height, pad)
-
-    card_target_w = int(width * (0.72 if height > width else 0.34))
-    card_target_h = int(card_target_w * 0.7)
-    hero_images = _load_hero_images(spec.hero_image_paths, card_target_w, card_target_h)
-
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="pixelate_vid_") as tmpdir:
         wav_path = Path(tmpdir) / "soundtrack.wav"
-        _synthesize_soundtrack_wav(wav_path, spec.duration_sec, spec.shot_style)
-
-        has_voiceover = False
         vo_wav_path = Path(tmpdir) / "voiceover.wav"
-        if spec.enable_voiceover and spec.voice != "none":
-            script = build_voiceover_script(spec)
-            has_voiceover = _synthesize_voiceover_wav(
-                script=script,
-                output_wav_path=vo_wav_path,
-                voice=spec.voice,
-                brand_tone=spec.brand_tone,
-                duration_sec=spec.duration_sec,
+        vo_script = build_voiceover_script(spec) if (spec.enable_voiceover and spec.voice != "none") else ""
+
+        # Synthesize soundtrack + Edge-TTS voiceover concurrently while precomputing sprites & hero crops
+        with ThreadPoolExecutor(max_workers=2) as audio_pool:
+            sound_fut = audio_pool.submit(
+                _synthesize_soundtrack_wav, wav_path, spec.duration_sec, spec.shot_style
             )
+            vo_fut = (
+                audio_pool.submit(
+                    _synthesize_voiceover_wav,
+                    script=vo_script,
+                    output_wav_path=vo_wav_path,
+                    voice=spec.voice,
+                    brand_tone=spec.brand_tone,
+                    duration_sec=spec.duration_sec,
+                )
+                if vo_script
+                else None
+            )
+
+            # Pre-render static canvas texture (halftone for Vox, architectural grid for Ink Press, dot-grid for Cinema)
+            base_canvas = Image.new("RGBA", (width, height), (*bg_rgb, 255))
+            base_draw = ImageDraw.Draw(base_canvas, "RGBA")
+            if spec.shot_style == "vox_collage":
+                for gx in range(12, width, 18):
+                    for gy in range(12, height, 18):
+                        base_draw.ellipse((gx, gy, gx + 2, gy + 2), fill=(28, 25, 23, 18))
+            elif spec.shot_style == "ink_press":
+                for gx in range(0, width, 80):
+                    base_draw.line((gx, 0, gx, height), fill=(24, 24, 27, 14), width=1)
+                for gy in range(0, height, 80):
+                    base_draw.line((0, gy, width, gy), fill=(24, 24, 27, 14), width=1)
+            else:
+                for gx in range(18, width, 36):
+                    for gy in range(18, height, 36):
+                        base_draw.rectangle((gx, gy, gx + 1, gy + 1), fill=(255, 255, 255, 22))
+
+            glow_size = int(min(width, height) * 1.15)
+            glow_primary = _make_glow_sprite(
+                glow_size,
+                primary_rgb,
+                125 if spec.shot_style != "luxury_editorial" else 90,
+            )
+            glow_accent = _make_glow_sprite(int(glow_size * 0.9), accent_rgb, 95)
+            vignette = _make_vignette_overlay(width, height, strength=65 if is_light_ground else 135)
+            grain_tiles = _make_film_grain_tiles(width, height, count=3)
+            cinematic_motes = _make_floating_cinematic_motes(count=28)
+            vo_beats = build_voiceover_beats(spec) if spec.enable_voiceover else []
+
+            finishing_tiles: list[Image.Image] = []
+            for g in grain_tiles:
+                f = vignette.copy()
+                f.paste(g, (0, 0), g)
+                finishing_tiles.append(f)
+
+            pad = int(min(width, height) * 0.045)
+            layout = _prepare_layout(spec, fonts, width, height, pad)
+
+            card_target_w = int(width * (0.72 if height > width else 0.34))
+            card_target_h = int(card_target_w * 0.7)
+            hero_images = _load_hero_images(spec.hero_image_paths, card_target_w, card_target_h)
+
+            sound_fut.result()
+            has_voiceover = bool(vo_fut.result()) if vo_fut is not None else False
 
         if has_voiceover and vo_wav_path.exists() and vo_wav_path.stat().st_size > 1000:
             cmd = [
