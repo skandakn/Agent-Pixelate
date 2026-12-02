@@ -79,6 +79,8 @@ describe("useCampaignStore (Zustand Global State)", () => {
       setFinchCatalog,
       setAgent37Status,
       setAdalTraces,
+      setVideoPipelineRun,
+      setIsRunningVideoPipeline,
       resetSession,
     } = useCampaignStore.getState();
 
@@ -171,6 +173,26 @@ describe("useCampaignStore (Zustand Global State)", () => {
       loadedSkills: ["brand_visual_direction"],
       optimizerIterations: 1,
     });
+    setIsRunningVideoPipeline(true);
+    setVideoPipelineRun({
+      pipelineId: "vpipe_test_1",
+      campaignId: "camp_1",
+      preset: "social_duo",
+      status: "completed",
+      selectedShotStyle: "obsidian_cinema",
+      selectedVariantStyle: null,
+      selectedVoice: "david",
+      selectedAvatar: "maya",
+      voiceoverScript: "Launch script",
+      directorRationale: "Matched bold product tone.",
+      totalDurationMs: 420,
+      qaScore: 99,
+      stages: [],
+      cuts: [],
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+      error: null,
+    });
 
     const state = useCampaignStore.getState();
     expect(state.lyzrIntel?.performancePrediction.creativeIqScore).toBe(88);
@@ -178,10 +200,47 @@ describe("useCampaignStore (Zustand Global State)", () => {
     expect(state.finchSkills).toHaveLength(1);
     expect(state.agent37Status?.health.runtimeMode).toBe("gvisor");
     expect(state.adalTraces?.spanCount).toBe(3);
+    expect(state.videoPipelineRun?.pipelineId).toBe("vpipe_test_1");
+    expect(state.isRunningVideoPipeline).toBe(true);
 
     resetSession();
     expect(useCampaignStore.getState().lyzrIntel).toBeNull();
     expect(useCampaignStore.getState().bandGovernanceReport).toBeNull();
     expect(useCampaignStore.getState().adalTraces).toBeNull();
+    expect(useCampaignStore.getState().videoPipelineRun).toBeNull();
+    expect(useCampaignStore.getState().isRunningVideoPipeline).toBe(false);
+    expect(useCampaignStore.getState().videoPipelineRun).toBeNull();
+    expect(useCampaignStore.getState().isRunningVideoPipeline).toBe(false);
+  });
+
+  it("tracks automated video pipeline run and resets cleanly", () => {
+    const { setVideoPipelineRun, setIsRunningVideoPipeline, resetSession } =
+      useCampaignStore.getState();
+
+    setIsRunningVideoPipeline(true);
+    setVideoPipelineRun({
+      pipelineId: "vpipe_store_1",
+      campaignId: "camp_1",
+      preset: "social_duo",
+      status: "completed",
+      selectedShotStyle: "obsidian_cinema",
+      selectedVariantStyle: null,
+      selectedVoice: "david",
+      selectedAvatar: "maya",
+      voiceoverScript: "Store test",
+      directorRationale: "Matched bold tone",
+      totalDurationMs: 2100,
+      qaScore: 100,
+      stages: [],
+      cuts: [],
+      startedAt: new Date().toISOString(),
+    });
+
+    expect(useCampaignStore.getState().isRunningVideoPipeline).toBe(true);
+    expect(useCampaignStore.getState().videoPipelineRun?.qaScore).toBe(100);
+
+    resetSession();
+    expect(useCampaignStore.getState().videoPipelineRun).toBeNull();
+    expect(useCampaignStore.getState().isRunningVideoPipeline).toBe(false);
   });
 });

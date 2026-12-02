@@ -65,6 +65,7 @@ class EventType(str, Enum):
     EXECUTION_TRACE = "execution_trace"
     POLICY_BLOCKED = "policy_blocked"
     AGENT_INVITED = "agent_invited"
+    VIDEO_PIPELINE_STAGE = "video_pipeline_stage"
     VISUAL_COMPLETED = "visual_completed"
     COPY_COMPLETED = "copy_completed"
     CAMPAIGN_COMPLETED = "campaign_completed"
@@ -310,6 +311,86 @@ class BandGovernanceReport(BaseModel):
     generated_at: datetime = Field(default_factory=utc_now)
 
 
+VideoPipelinePreset = Literal["social_duo", "ab_suite", "youtube_master", "shorts_vertical"]
+VideoPipelineStageStatus = Literal["pending", "running", "completed", "failed", "skipped"]
+
+
+class VideoPipelineRequest(BaseModel):
+    """Input configuration for an automated multi-stage video production pipeline run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preset: VideoPipelinePreset = Field(
+        default="social_duo",
+        description="Output preset: 'social_duo' (16:9 + 9:16), 'ab_suite' (3 cuts), 'youtube_master', or 'shorts_vertical'.",
+    )
+    shot_style: str = Field(default="auto", max_length=64)
+    variant_shot_style: str = Field(default="auto", max_length=64)
+    enable_voiceover: bool = True
+    voice: str = Field(default="auto", max_length=32)
+    voiceover_script: str | None = Field(default=None, max_length=600)
+    enable_character: bool = True
+    character_avatar: str = Field(default="auto", max_length=32)
+    character_position: str = Field(default="pip_bottom_right", max_length=32)
+    fps: int = Field(default=20, ge=12, le=30)
+    duration_sec: float = Field(default=8.0, ge=4.0, le=16.0)
+
+
+class VideoPipelineStageState(BaseModel):
+    """Execution state and timing telemetry for one stage in the automated video pipeline."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stage_id: str
+    label: str
+    owner_agent: str
+    sponsor_tag: str
+    status: VideoPipelineStageStatus = "pending"
+    duration_ms: int = 0
+    detail: str = ""
+
+
+class VideoPipelineCutArtifact(BaseModel):
+    """QA-audited video deliverable produced by the automated video pipeline."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asset: VisualAsset
+    shot_style: str
+    aspect_ratio: str
+    cut_role: str = "master"
+    file_size_bytes: int = 0
+    qa_passed: bool = True
+    qa_score: int = 100
+    has_audio_stream: bool = True
+    agent37_job_id: str | None = None
+    render_duration_ms: int = 0
+
+
+class VideoPipelineRun(BaseModel):
+    """Complete telemetry and artifacts produced by an automated video pipeline execution."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pipeline_id: str = Field(default_factory=lambda: f"vpipe_{uuid4().hex[:10]}")
+    campaign_id: str
+    preset: VideoPipelinePreset = "social_duo"
+    status: Literal["running", "completed", "failed"] = "running"
+    selected_shot_style: str = "obsidian_cinema"
+    selected_variant_style: str | None = None
+    selected_voice: str = "auto"
+    selected_avatar: str = "maya"
+    voiceover_script: str = ""
+    director_rationale: str = ""
+    total_duration_ms: int = 0
+    qa_score: int = 100
+    stages: list[VideoPipelineStageState] = Field(default_factory=list)
+    cuts: list[VideoPipelineCutArtifact] = Field(default_factory=list)
+    started_at: datetime = Field(default_factory=utc_now)
+    completed_at: datetime | None = None
+    error: str | None = None
+
+
 class CampaignResponse(BaseModel):
     """Complete aggregated campaign state persisted on disk and returned by GET."""
 
@@ -324,6 +405,7 @@ class CampaignResponse(BaseModel):
     copy_output: CopyOutput | None = None
     lyzr_intel: dict[str, Any] | None = None
     sponsor_telemetry: dict[str, Any] = Field(default_factory=dict)
+    video_pipeline: VideoPipelineRun | None = None
     events: list[AgentEvent] = Field(default_factory=list)
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -610,3 +692,4 @@ class BandRoomSnapshot(BaseModel):
     critic_report: BandCriticReport | None = None
     audit_chain_head: str = ""
     updated_at: datetime = Field(default_factory=utc_now)
+

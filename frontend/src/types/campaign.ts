@@ -457,3 +457,72 @@ export interface AdalTraceSummary {
   loadedSkills: string[];
   optimizerIterations: number;
 }
+
+export type VideoPipelinePreset =
+  | "social_duo"
+  | "ab_suite"
+  | "youtube_master"
+  | "shorts_vertical";
+
+export type VideoPipelineStageStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "skipped";
+
+export interface VideoPipelineStageState {
+  stageId: string;
+  label: string;
+  ownerAgent: string;
+  sponsorTag: string;
+  status: VideoPipelineStageStatus;
+  durationMs: number;
+  detail: string;
+}
+
+export interface VideoPipelineCutArtifact {
+  video: CampaignVideoAsset;
+  shotStyle: VideoShotStyle;
+  aspectRatio: VideoAspectRatio;
+  cutRole: string;
+  fileSizeBytes: number;
+  qaPassed: boolean;
+  qaScore: number;
+  hasAudioStream: boolean;
+  agent37JobId?: string | null;
+  renderDurationMs: number;
+}
+
+export interface VideoPipelineRun {
+  pipelineId: string;
+  campaignId: string;
+  preset: VideoPipelinePreset;
+  status: "running" | "completed" | "failed";
+  selectedShotStyle: VideoShotStyle;
+  selectedVariantStyle?: VideoShotStyle | null;
+  selectedVoice: string;
+  selectedAvatar: CharacterAvatarId;
+  voiceoverScript: string;
+  directorRationale: string;
+  totalDurationMs: number;
+  qaScore: number;
+  stages: VideoPipelineStageState[];
+  cuts: VideoPipelineCutArtifact[];
+  startedAt: string;
+  completedAt?: string | null;
+  error?: string | null;
+}
+
+export interface VideoPipelineOptions {
+  preset?: VideoPipelinePreset;
+  shotStyle?: VideoShotStyle | "auto";
+  variantShotStyle?: VideoShotStyle | "auto";
+  enableVoiceover?: boolean;
+  voice?: string;
+  voiceoverScript?: string;
+  enableCharacter?: boolean;
+  characterAvatar?: CharacterAvatarId | "auto";
+  characterPosition?: CharacterPosition;
+}
+

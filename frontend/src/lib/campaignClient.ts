@@ -29,6 +29,12 @@ import {
   Platform,
   SocialPost,
   VideoAspectRatio,
+  VideoPipelineCutArtifact,
+  VideoPipelineOptions,
+  VideoPipelinePreset,
+  VideoPipelineRun,
+  VideoPipelineStageState,
+  VideoPipelineStageStatus,
   VideoShotStyle,
   VisualCreative,
 } from "@/types/campaign";
@@ -135,6 +141,7 @@ export interface StreamCallbacks {
   onEvent: (event: AgentEvent) => void;
   onPartialAssets: (partial: Partial<CampaignAssets>) => void;
   onApprovalRequired?: () => void;
+  onVideoPipelineUpdate?: (run: VideoPipelineRun) => void;
   onComplete: (assets: CampaignAssets) => void;
   onError: (message: string) => void;
 }
@@ -241,7 +248,9 @@ function mapBackendStage(
   if (et === "room_initialized" || et === "agent_registered") return "band_room";
   if (et === "campaign_completed") return "final_campaign";
   if (et === "copy_completed") return "copy_agent";
-  if (et === "visual_completed" || et === "asset_generated") return "visual_agent";
+  if (et === "visual_completed" || et === "asset_generated" || et === "video_pipeline_stage") {
+    return "visual_agent";
+  }
   if (et === "memory_stored" && s.includes("visual")) return "context_handoff";
   if (et === "agent_mention" && m.some((x) => x.includes("copy"))) {
     return "context_handoff";
@@ -274,6 +283,8 @@ function mapBackendEventTitle(eventType: string, sender: AgentSender): string {
       return `${sender} Reasoning`;
     case "asset_generated":
       return "Visual Creative Rendered";
+    case "video_pipeline_stage":
+      return "Automated Video Pipeline Stage";
     case "visual_completed":
       return "@VisualAgent Completed Visual Suite";
     case "copy_completed":
@@ -358,39 +369,13 @@ export function adaptBackendCampaignToAssets(
       a.mime_type?.startsWith("video/") || a.asset_url.toLowerCase().endsWith(".mp4")
   );
 
-  const videos: CampaignVideoAsset[] = rawVideoAssets.map((asset, idx) => {
-    const resolvedUrl = asset.asset_url.startsWith("http")
-      ? asset.asset_url
-      : `${apiBase}${asset.asset_url.startsWith("/") ? "" : "/"}${asset.asset_url}`;
-    const ar: VideoAspectRatio = asset.aspect_ratio === "9:16" ? "9:16" : "16:9";
-    const idLower = `${asset.asset_id} ${asset.title}`.toLowerCase();
-    const style: VideoShotStyle = idLower.includes("vox")
-      ? "vox_collage"
-      : idLower.includes("ink")
-        ? "ink_press"
-        : idLower.includes("kinetic")
-          ? "kinetic_type"
-          : idLower.includes("luxury")
-            ? "luxury_editorial"
-            : idLower.includes("pulse")
-              ? "pulse_drop"
-              : "obsidian_cinema";
-    const prompt = asset.prompt_used || "";
-    const hasVo = prompt.includes("VO:") || asset.title.includes("VO:");
-    const voMatch = prompt.match(/VO:\s*([A-Za-z0-9_-]+)/i) || asset.title.match(/VO:\s*([A-Za-z0-9_-]+)/i);
-    const voiceName = voMatch ? voMatch[1] : undefined;
-    return {
-      id: asset.asset_id || `${backend.campaign_id}-vid-${idx + 1}`,
-      title: asset.title,
-      videoUrl: resolvedUrl,
-      aspectRatio: ar,
-      shotStyle: style,
-      durationSec: 10,
-      promptSummary: asset.prompt_used || "Cinematic H.264 promo render",
-      hasVoiceover: hasVo,
-      voiceName,
-    };
-  });
+  const videos: CampaignVideoAsset[] = rawVideoAssets.map((asset, idx) =>
+    adaptBackendVideoAsset(
+      asset,
+      apiBase,
+      `${backend.campaign_id}-vid-${idx + 1}`
+    )
+  );
 
   const platformCopies = copy?.platform_copies ?? [];
   const creatives: VisualCreative[] =
@@ -1099,6 +1084,18 @@ export function launchCampaignSession(
                 callbacks.onPartialAssets({
                   creatives: [...streamedCreatives],
                 });
+              } else if (rawAsset && rawAsset.asset_url && isVideoAsset) {
+                callbacks.onPartialAssets({
+                  videos: [adaptBackendVideoAsset(rawAsset, activeApiBase)],
+                });
+              }
+              void hydrateFromBackend(campaignId, false);
+            } else if (eventTypeRaw === "video_pipeline_stage") {
+              const payload = (parsed.payload || {}) as Record<string, unknown>;
+              if (payload.pipeline && typeof payload.pipeline === "object") {
+                callbacks.onVideoPipelineUpdate?.(
+                  adaptVideoPipelineRun(payload.pipeline as RawRecord, activeApiBase)
+                );
               }
               void hydrateFromBackend(campaignId, false);
             } else if (
@@ -1919,6 +1916,60 @@ export async function approveBandHandoff(
   return res.ok;
 }
 
+export function inferShotStyleFromAsset(rawText: string, fallback: VideoShotStyle = "obsidian_cinema"): VideoShotStyle {
+  const lower = rawText.toLowerCase();
+  if (lower.includes("cyber")) return "cyberpunk_neon";
+  if (lower.includes("golden")) return "golden_hour_film";
+  if (lower.includes("titanium")) return "titanium_minimal";
+  if (lower.includes("vox")) return "vox_collage";
+  if (lower.includes("ink")) return "ink_press";
+  if (lower.includes("kinetic")) return "kinetic_type";
+  if (lower.includes("luxury")) return "luxury_editorial";
+  if (lower.includes("pulse")) return "pulse_drop";
+  return fallback;
+}
+
+export function adaptBackendVideoAsset(
+  asset: BackendVisualAsset,
+  apiBase: string,
+  fallbackId?: string,
+  overrides?: {
+    shotStyle?: VideoShotStyle;
+    voiceName?: string;
+    voiceoverScript?: string;
+    enableVoiceover?: boolean;
+  }
+): CampaignVideoAsset {
+  const resolvedUrl = asset.asset_url.startsWith("http")
+    ? asset.asset_url
+    : `${apiBase}${asset.asset_url.startsWith("/") ? "" : "/"}${asset.asset_url}`;
+  const ar: VideoAspectRatio = asset.aspect_ratio === "9:16" ? "9:16" : "16:9";
+  const shotStyle =
+    overrides?.shotStyle ?? inferShotStyleFromAsset(`${asset.asset_id} ${asset.title}`);
+  const prompt = asset.prompt_used || "";
+  const hasVo =
+    prompt.includes("VO:") ||
+    asset.title.includes("VO:") ||
+    Boolean(overrides?.enableVoiceover);
+  const voMatch =
+    prompt.match(/VO:\s*([A-Za-z0-9_-]+)/i) ||
+    asset.title.match(/VO:\s*([A-Za-z0-9_-]+)/i);
+  const voiceName = overrides?.voiceName || (voMatch ? voMatch[1] : undefined);
+
+  return {
+    id: asset.asset_id || fallbackId || `vid_${Math.random().toString(36).slice(2, 8)}`,
+    title: asset.title,
+    videoUrl: resolvedUrl,
+    aspectRatio: ar,
+    shotStyle,
+    durationSec: 8,
+    promptSummary: asset.prompt_used || "Cinematic H.264 promo render",
+    hasVoiceover: hasVo,
+    voiceName,
+    voiceoverScript: overrides?.voiceoverScript,
+  };
+}
+
 export interface VideoCutOptions {
   enableVoiceover?: boolean;
   voice?: string;
@@ -1956,26 +2007,227 @@ export async function requestCustomVideoCut(
   }
 
   const asset = (await res.json()) as BackendVisualAsset;
-  const resolvedUrl = asset.asset_url.startsWith("http")
-    ? asset.asset_url
-    : `${apiBase}${asset.asset_url.startsWith("/") ? "" : "/"}${asset.asset_url}`;
+  return adaptBackendVideoAsset(asset, apiBase, undefined, {
+    shotStyle,
+    voiceName: options?.voice || "Studio",
+    voiceoverScript: options?.voiceoverScript,
+    enableVoiceover: options?.enableVoiceover,
+  });
+}
 
-  const prompt = asset.prompt_used || "";
-  const hasVo = prompt.includes("VO:") || Boolean(options?.enableVoiceover);
-  const voMatch = prompt.match(/VO:\s*([A-Za-z0-9_-]+)/i) || asset.title.match(/VO:\s*([A-Za-z0-9_-]+)/i);
-  const voiceName = options?.voice || (voMatch ? voMatch[1] : "Studio");
+export function adaptVideoPipelineRun(raw: RawRecord, apiBase: string): VideoPipelineRun {
+  const rawStages = Array.isArray(raw.stages) ? raw.stages : [];
+  const rawCuts = Array.isArray(raw.cuts) ? raw.cuts : [];
+
+  const stages: VideoPipelineStageState[] = rawStages.map((st) => {
+    const item = (st || {}) as RawRecord;
+    return {
+      stageId: asStr(item.stage_id, "stage"),
+      label: asStr(item.label, "Pipeline Stage"),
+      ownerAgent: asStr(item.owner_agent, "@visual_pixelate"),
+      sponsorTag: asStr(item.sponsor_tag, "BAND"),
+      status: (asStr(item.status, "completed") as VideoPipelineStageStatus),
+      durationMs: asNum(item.duration_ms, 0),
+      detail: asStr(item.detail, ""),
+    };
+  });
+
+  const cuts: VideoPipelineCutArtifact[] = rawCuts.map((c, idx) => {
+    const item = (c || {}) as RawRecord;
+    const rawAsset = (item.asset || {}) as unknown as BackendVisualAsset;
+    const shotStyle = inferShotStyleFromAsset(asStr(item.shot_style, "obsidian_cinema"));
+    const video = adaptBackendVideoAsset(rawAsset, apiBase, `vpipe_cut_${idx + 1}`, {
+      shotStyle,
+      voiceName: asStr(raw.selected_voice, "auto"),
+      voiceoverScript: asStr(raw.voiceover_script, "") || undefined,
+      enableVoiceover: true,
+    });
+    return {
+      video,
+      shotStyle,
+      aspectRatio: asStr(item.aspect_ratio, video.aspectRatio) === "9:16" ? "9:16" : "16:9",
+      cutRole: asStr(item.cut_role, "master"),
+      fileSizeBytes: asNum(item.file_size_bytes, 0),
+      qaPassed: Boolean(item.qa_passed ?? true),
+      qaScore: asNum(item.qa_score, 100),
+      hasAudioStream: Boolean(item.has_audio_stream ?? true),
+      agent37JobId: item.agent37_job_id ? asStr(item.agent37_job_id) : null,
+      renderDurationMs: asNum(item.render_duration_ms, 0),
+    };
+  });
 
   return {
-    id: asset.asset_id,
-    title: asset.title,
-    videoUrl: resolvedUrl,
-    aspectRatio: asset.aspect_ratio === "9:16" ? "9:16" : "16:9",
-    shotStyle,
-    durationSec: 10,
-    promptSummary: asset.prompt_used || "Cinematic H.264 MP4 render",
-    hasVoiceover: hasVo,
-    voiceName,
-    voiceoverScript: options?.voiceoverScript,
+    pipelineId: asStr(raw.pipeline_id, `vpipe_${Date.now().toString(36)}`),
+    campaignId: asStr(raw.campaign_id),
+    preset: (asStr(raw.preset, "social_duo") as VideoPipelinePreset),
+    status: (asStr(raw.status, "completed") as VideoPipelineRun["status"]),
+    selectedShotStyle: inferShotStyleFromAsset(asStr(raw.selected_shot_style, "obsidian_cinema")),
+    selectedVariantStyle: raw.selected_variant_style
+      ? inferShotStyleFromAsset(asStr(raw.selected_variant_style))
+      : null,
+    selectedVoice: asStr(raw.selected_voice, "auto"),
+    selectedAvatar: (asStr(raw.selected_avatar, "maya") as CharacterAvatarId),
+    voiceoverScript: asStr(raw.voiceover_script, ""),
+    directorRationale: asStr(raw.director_rationale, ""),
+    totalDurationMs: asNum(raw.total_duration_ms, 0),
+    qaScore: asNum(raw.qa_score, 100),
+    stages,
+    cuts,
+    startedAt: asStr(raw.started_at, new Date().toISOString()),
+    completedAt: raw.completed_at ? asStr(raw.completed_at) : null,
+    error: raw.error ? asStr(raw.error) : null,
+  };
+}
+
+export async function runAutomatedVideoPipeline(
+  campaignId: string,
+  options?: VideoPipelineOptions
+): Promise<VideoPipelineRun> {
+  const { apiBase } = resolveBackendEndpoints();
+  const res = await fetch(`${apiBase}/api/campaigns/${campaignId}/video-pipeline`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      preset: options?.preset ?? "social_duo",
+      shot_style: options?.shotStyle ?? "auto",
+      variant_shot_style: options?.variantShotStyle ?? "auto",
+      enable_voiceover: options?.enableVoiceover ?? true,
+      voice: options?.voice ?? "auto",
+      voiceover_script: options?.voiceoverScript ?? null,
+      enable_character: options?.enableCharacter ?? true,
+      character_avatar: options?.characterAvatar ?? "auto",
+      character_position: options?.characterPosition ?? "pip_bottom_right",
+      fps: 20,
+      duration_sec: 8.0,
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Automated video pipeline failed (HTTP ${res.status}): ${detail}`);
+  }
+
+  const raw = (await res.json()) as RawRecord;
+  return adaptVideoPipelineRun(raw, apiBase);
+}
+
+export async function fetchVideoPipelineStatus(
+  campaignId: string
+): Promise<VideoPipelineRun | null> {
+  try {
+    const { apiBase } = resolveBackendEndpoints();
+    const res = await fetch(`${apiBase}/api/campaigns/${campaignId}/video-pipeline`);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as RawRecord | null;
+    if (!raw) return null;
+    return adaptVideoPipelineRun(raw, apiBase);
+  } catch {
+    return null;
+  }
+}
+
+export function buildSimulatedVideoPipelineRun(
+  campaignId: string,
+  brief: CampaignBrief,
+  options?: VideoPipelineOptions
+): VideoPipelineRun {
+  const preset: VideoPipelinePreset = options?.preset ?? "social_duo";
+  const tone = brief.brandTone.toLowerCase();
+  const autoStyle: VideoShotStyle =
+    options?.shotStyle && options.shotStyle !== "auto"
+      ? options.shotStyle
+      : tone.includes("luxury")
+        ? "luxury_editorial"
+        : tone.includes("minimal")
+          ? "titanium_minimal"
+          : tone.includes("playful")
+            ? "vox_collage"
+            : "obsidian_cinema";
+  const autoVariant: VideoShotStyle =
+    options?.variantShotStyle && options.variantShotStyle !== "auto"
+      ? options.variantShotStyle
+      : autoStyle === "kinetic_type"
+        ? "cyberpunk_neon"
+        : "kinetic_type";
+  const avatar: CharacterAvatarId =
+    options?.characterAvatar && options.characterAvatar !== "auto"
+      ? options.characterAvatar
+      : tone.includes("luxury")
+        ? "aria"
+        : tone.includes("minimal")
+          ? "leo"
+          : tone.includes("playful")
+            ? "pixel"
+            : "maya";
+  const voice = options?.voice && options.voice !== "auto" ? options.voice : "zira";
+
+  const specs: Array<{ ar: VideoAspectRatio; style: VideoShotStyle; role: string }> =
+    preset === "youtube_master"
+      ? [{ ar: "16:9", style: autoStyle, role: "master" }]
+      : preset === "shorts_vertical"
+        ? [{ ar: "9:16", style: autoStyle, role: "vertical_short" }]
+        : preset === "ab_suite"
+          ? [
+              { ar: "16:9", style: autoStyle, role: "master" },
+              { ar: "9:16", style: autoStyle, role: "vertical_short" },
+              { ar: "16:9", style: autoVariant, role: "ab_variant" },
+            ]
+          : [
+              { ar: "16:9", style: autoStyle, role: "master" },
+              { ar: "9:16", style: autoStyle, role: "vertical_short" },
+            ];
+
+  const cuts: VideoPipelineCutArtifact[] = specs.map((sp, i) => ({
+    video: {
+      id: `vsim_${sp.style}_${i + 1}`,
+      title: `${brief.productName} — ${sp.ar} Automated Cut (${sp.role})`,
+      videoUrl: "",
+      aspectRatio: sp.ar,
+      shotStyle: sp.style,
+      durationSec: 8,
+      promptSummary: `[video_automation:${sp.role}] ${sp.style} · Host ${avatar}`,
+      hasVoiceover: options?.enableVoiceover ?? true,
+      voiceName: voice,
+      voiceoverScript: options?.voiceoverScript,
+      enableCharacter: options?.enableCharacter ?? true,
+      characterAvatar: avatar,
+      characterPosition: options?.characterPosition ?? "pip_bottom_right",
+    },
+    shotStyle: sp.style,
+    aspectRatio: sp.ar,
+    cutRole: sp.role,
+    fileSizeBytes: 0,
+    qaPassed: true,
+    qaScore: 98,
+    hasAudioStream: true,
+    agent37JobId: "a37-stage-sim",
+    renderDurationMs: 140 + i * 35,
+  }));
+
+  return {
+    pipelineId: `vpipe_sim_${Date.now().toString(36)}`,
+    campaignId,
+    preset,
+    status: "completed",
+    selectedShotStyle: autoStyle,
+    selectedVariantStyle: preset === "ab_suite" ? autoVariant : null,
+    selectedVoice: voice,
+    selectedAvatar: avatar,
+    voiceoverScript: options?.voiceoverScript || `Introducing ${brief.productName}. Built for ${brief.targetAudience}.`,
+    directorRationale: `Matched ${brief.brandTone} direction -> ${autoStyle} + Stickman host ${avatar}.`,
+    totalDurationMs: 420,
+    qaScore: 98,
+    stages: [
+      { stageId: "director_plan", label: "Director Plan", ownerAgent: "@visual_pixelate", sponsorTag: "Lyzr + Finch", status: "completed", durationMs: 18, detail: `${specs.length} cut(s) choreographed` },
+      { stageId: "audio_mastering", label: "Voice & Foley Master", ownerAgent: "@visual_pixelate", sponsorTag: "AdaL Cache", status: "completed", durationMs: 65, detail: `Shared ${voice} narration mastered` },
+      { stageId: "parallel_render", label: "Multi-Format Encode", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Mesh", status: "completed", durationMs: 290, detail: `Prepared ${specs.map((s) => s.ar).join(", ")} studio stages` },
+      { stageId: "agent37_qa", label: "Container & Stream QA", ownerAgent: "@critic_pixelate", sponsorTag: "Agent37", status: "completed", durationMs: 32, detail: `QA 98/100 verified` },
+      { stageId: "publish_assets", label: "Publish to Studio", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Room", status: "completed", durationMs: 15, detail: "Published to Three.js Stage" },
+    ],
+    cuts,
+    startedAt: new Date().toISOString(),
+    completedAt: new Date().toISOString(),
+    error: null,
   };
 }
 

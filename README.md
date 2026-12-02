@@ -107,6 +107,28 @@ sequenceDiagram
     Orch->>User: Stream WebSocket events & Sponsor Stack Intelligence UI
 ```
 
+### Automated 5-Stage Video Production Pipeline (`POST /api/campaigns/{id}/video-pipeline`)
+
+Instead of queuing external video generation APIs (11s–6m wait), Agent Pixelate executes an automated, multi-format 5-stage pipeline combining Three.js 3D stage choreography, 2-bone IK Stickman presenters, shared audio caching, and Agent37 MP4 container QA:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Director as Creative Director
+    participant API as FastAPI Video Pipeline (/video-pipeline)
+    participant Finch as Finch + Lyzr Director
+    participant Audio as Shared Voiceover & Foley Cache
+    participant Pool as Bounded Parallel FFmpeg Pool
+    participant A37 as Agent37 Sandbox QA
+
+    Director->>API: Trigger Preset (`social_duo` / `ab_suite` / `16:9` / `9:16`)
+    API->>Finch: Stage 1 · Load `video_production_automation` & choose tone-fit style/host/voice
+    API->>Audio: Stage 2 · Pre-warm TTS (`edge-tts` circuit-breaker + SAPI/formant) & soundtrack 1x
+    API->>Pool: Stage 3 · Render `16:9`, `9:16`, & A/B variants in parallel at 20fps H.264
+    API->>A37: Stage 4 · Audit ISO BMFF `ftyp` headers, byte sizes, & audio streams
+    API-->>Director: Stage 5 · Atomic store persistence + live BAND `video_pipeline_stage` WS events
+```
+
 ### Specialized Agents Roster
 
 | Agent Handle | Role | Core Responsibility |
@@ -137,9 +159,31 @@ sequenceDiagram
 - **Instant Downloads**: Dedicated `Save Image` and `Download MP4` actions right next to creative previews.
 - **1-Click Color Palette**: 5-swatch extracted palette with one-tap hex code clipboard copy.
 
-### 4. High-Motion Kinetic Video
-- Procedural **10-second commercial MP4 cuts** with audio waveforms and cinematic camera movement.
-- Hardware-accelerated rendering with ffmpeg optimization and in-memory waveform caching.
+### 4. Automated 5-Stage Video Pipeline & 3D Stickman Studio
+- **1-Click Multi-Format Batch Engine (`/api/campaigns/{id}/video-pipeline`):** Produces **YouTube + Shorts Duo (`16:9` + `9:16`)**, **A/B 3-Cut Suite**, or single masters in parallel from a single brief.
+- **Three.js 3D World + 2-Bone IK Stickman Presenter:** Continuous GPU stage + articulated Stickman host (`maya`, `leo`, `aria`, `pixel`) synchronized to Web Audio lip-sync visemes and local `.webm` capture.
+- **Single-Pass Audio Mastering + Fast Fallback:** Synthesizes soundtrack, Foley SFX, and neural/SAPI voiceover once per batch with a circuit-broken Edge-TTS timeout (`VIDEO_PIPELINE_TTS_TIMEOUT_SEC`) and Agent37 MP4 container QA auditing (`ftyp` + stream probe).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Creator (Video Studio)
+    participant API as FastAPI /video-pipeline
+    participant Dir as Stage 1 Director (Lyzr+Finch)
+    participant Aud as Stage 2 Audio Cache (AdaL)
+    participant Enc as Stage 3 Parallel FFmpeg
+    participant QA as Stage 4 Agent37 QA
+    participant Room as Stage 5 BAND Room & Store
+
+    User->>API: POST /api/campaigns/{id}/video-pipeline (preset)
+    API->>Dir: Select shot styles, voice, avatar & script
+    Dir-->>Room: Emit video_pipeline_stage (completed)
+    API->>Aud: Warm shared voiceover + soundtrack + Foley cache
+    API->>Enc: Fan out 16:9, 9:16 & A/B variant cuts via Semaphore
+    Enc->>QA: Inspect MP4 ftyp header, byte size & audio streams
+    QA->>Room: Record Agent37 QA job + AdaL span + append assets
+    Room-->>User: Stream WebSocket cuts directly into MP4 Player
+```
 
 ### 5. High-Converting Copy Decks
 - Dedicated copy cards for **Instagram** (captions + hashtags) and **LinkedIn** (founder thought leadership).

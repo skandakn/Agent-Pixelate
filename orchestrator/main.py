@@ -59,6 +59,8 @@ from shared.schemas import (
     CampaignResponse,
     CopyOutput,
     EventType,
+    VideoPipelineRequest,
+    VideoPipelineRun,
     VisualAsset,
     VisualOutput,
     utc_now,
@@ -669,6 +671,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            ) from exc
+
+    @app.post(
+        "/api/campaigns/{campaign_id}/video-pipeline",
+        response_model=VideoPipelineRun,
+        status_code=status.HTTP_201_CREATED,
+        tags=["video"],
+    )
+    async def run_campaign_video_pipeline(
+        campaign_id: str,
+        body: VideoPipelineRequest | None = None,
+    ) -> VideoPipelineRun:
+        """Run the 5-stage automated video production pipeline (Director -> Audio -> Parallel MP4 -> Agent37 QA -> Publish)."""
+        try:
+            return await coordinator.run_video_pipeline(campaign_id, body)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            ) from exc
+
+    @app.get(
+        "/api/campaigns/{campaign_id}/video-pipeline",
+        response_model=VideoPipelineRun | None,
+        tags=["video"],
+    )
+    async def get_campaign_video_pipeline(campaign_id: str) -> VideoPipelineRun | None:
+        """Fetch the latest automated video pipeline run & QA report for a campaign."""
+        try:
+            return await coordinator.get_video_pipeline(campaign_id)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
             ) from exc
 
     @app.post(

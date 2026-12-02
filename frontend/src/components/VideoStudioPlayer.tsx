@@ -2,8 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CheckCircle2,
   Download,
   FileText,
+  Layers,
   Loader2,
   Mic,
   Monitor,
@@ -18,6 +20,7 @@ import {
   User,
   Volume2,
   VolumeX,
+  Workflow,
 } from "lucide-react";
 import {
   CampaignBrief,
@@ -27,6 +30,9 @@ import {
   ColorSwatch,
   StoryboardFrame,
   VideoAspectRatio,
+  VideoPipelineOptions,
+  VideoPipelinePreset,
+  VideoPipelineRun,
   VideoShotStyle,
   VisualCreative,
 } from "@/types/campaign";
@@ -164,6 +170,9 @@ interface VideoStudioPlayerProps {
       characterPosition?: CharacterPosition;
     }
   ) => void;
+  videoPipelineRun?: VideoPipelineRun | null;
+  isRunningVideoPipeline?: boolean;
+  onRunVideoPipeline?: (options?: VideoPipelineOptions) => void;
 }
 
 function easeSoftLand(t: number): number {
@@ -201,9 +210,13 @@ export function VideoStudioPlayer({
   isRenderingCut,
   renderError,
   onRenderCustomCut,
+  videoPipelineRun = null,
+  isRunningVideoPipeline = false,
+  onRunVideoPipeline,
 }: VideoStudioPlayerProps) {
   const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>("16:9");
   const [shotStyle, setShotStyle] = useState<VideoShotStyle>("obsidian_cinema");
+  const [pipelinePreset, setPipelinePreset] = useState<VideoPipelinePreset>("social_duo");
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<"studio" | "mp4">("studio");
   const [isPlayingCanvas, setIsPlayingCanvas] = useState(true);
@@ -961,6 +974,26 @@ export function VideoStudioPlayer({
   };
 
   const selectedRecipe = SHOT_RECIPES.find((r) => r.id === shotStyle) ?? SHOT_RECIPES[0];
+  const pipelineStages = videoPipelineRun?.stages ?? [
+    { stageId: "director_plan", label: "Director Plan", ownerAgent: "@visual_pixelate", sponsorTag: "Lyzr + Finch", status: isRunningVideoPipeline ? "running" : "pending", durationMs: 0, detail: "AI brand choreography" },
+    { stageId: "audio_mastering", label: "Voice & Foley", ownerAgent: "@visual_pixelate", sponsorTag: "AdaL Cache", status: "pending", durationMs: 0, detail: "Shared TTS + SFX stem" },
+    { stageId: "parallel_render", label: "Multi-Format Encode", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Mesh", status: "pending", durationMs: 0, detail: "Parallel 16:9 / 9:16" },
+    { stageId: "agent37_qa", label: "Sandbox QA", ownerAgent: "@critic_pixelate", sponsorTag: "Agent37", status: "pending", durationMs: 0, detail: "Container & stream audit" },
+    { stageId: "publish_assets", label: "Publish Cuts", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Room", status: "pending", durationMs: 0, detail: "Storefront ready" },
+  ];
+
+  const handleTriggerPipeline = () => {
+    onRunVideoPipeline?.({
+      preset: pipelinePreset,
+      shotStyle: "auto",
+      enableVoiceover,
+      voice: selectedVoice,
+      voiceoverScript: effectiveScript,
+      enableCharacter,
+      characterAvatar: "auto",
+      characterPosition,
+    });
+  };
 
   return (
     <div className="space-y-4 font-sans">
@@ -1053,6 +1086,145 @@ export function VideoStudioPlayer({
           )}
         </div>
       </div>
+
+      {/* Automated 5-Stage Multi-Format Video Pipeline */}
+      {onRunVideoPipeline && (
+        <div
+          data-testid="video-automation-pipeline"
+          className="space-y-2.5 rounded-xl border border-emerald-200/90 bg-gradient-to-r from-[#ECFDF5]/80 via-white to-[#F0FDFA]/80 px-4 py-3 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#059669] text-white">
+                <Workflow className="h-3.5 w-3.5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-[#1D1D1F]">
+                    Automated Video Pipeline
+                  </span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                    {videoPipelineRun?.status === "completed"
+                      ? `QA ${videoPipelineRun.qaScore}/100 · ${videoPipelineRun.totalDurationMs}ms`
+                      : isRunningVideoPipeline
+                        ? "EXECUTING 5 STAGES"
+                        : "5-Stage Batch"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500">
+                  {videoPipelineRun?.directorRationale ||
+                    "Auto-picks style, voiceover & host, shares 1x TTS cache, renders 16:9 + 9:16 in parallel & verifies MP4 containers."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Automated Video Pipeline Preset"
+                value={pipelinePreset}
+                onChange={(e) => setPipelinePreset(e.target.value as VideoPipelinePreset)}
+                className="rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-800 outline-none hover:border-emerald-400"
+              >
+                <option value="social_duo">YouTube + Shorts Duo (16:9 + 9:16)</option>
+                <option value="ab_suite">A/B 3-Cut Suite (+ Variant)</option>
+                <option value="youtube_master">YouTube Cinema Master (16:9)</option>
+                <option value="shorts_vertical">Reels / Shorts Vertical (9:16)</option>
+              </select>
+
+              <button
+                type="button"
+                data-testid="run-video-pipeline-btn"
+                disabled={isRunningVideoPipeline}
+                onClick={handleTriggerPipeline}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#047857] disabled:opacity-50"
+              >
+                {isRunningVideoPipeline ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>RUNNING PIPELINE...</span>
+                  </>
+                ) : (
+                  <>
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Run Auto Pipeline</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* 5-Stage Execution Strip */}
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            {pipelineStages.map((stage, idx) => {
+              const isDone = stage.status === "completed";
+              const isActive = stage.status === "running";
+              const isErr = stage.status === "failed";
+              return (
+                <div
+                  key={stage.stageId}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-1.5 text-[10px] transition",
+                    isDone
+                      ? "border-emerald-200 bg-white text-emerald-950"
+                      : isActive
+                        ? "border-[#0071E3] bg-sky-50 text-sky-950"
+                        : isErr
+                          ? "border-red-200 bg-red-50 text-red-900"
+                          : "border-black/[0.06] bg-white/70 text-neutral-500"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1 font-semibold">
+                    <span className="truncate">
+                      {idx + 1}. {stage.label}
+                    </span>
+                    {isDone ? (
+                      <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                    ) : isActive ? (
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#0071E3]" />
+                    ) : null}
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] text-neutral-500">
+                    <span className="truncate">{stage.sponsorTag}</span>
+                    {stage.durationMs > 0 && <span>{stage.durationMs}ms</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* QA-Audited Output Cut Chips */}
+          {videoPipelineRun && videoPipelineRun.cuts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {videoPipelineRun.cuts.map((cut, idx) => {
+                const kb = cut.fileSizeBytes > 0 ? `${Math.round(cut.fileSizeBytes / 1024)} KB` : "3D Stage";
+                return (
+                  <button
+                    key={cut.video.id || `${cut.aspectRatio}_${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setAspectRatio(cut.aspectRatio);
+                      setShotStyle(cut.shotStyle);
+                      const matchIdx = videos.findIndex((v) => v.id === cut.video.id);
+                      if (matchIdx >= 0 && cut.video.videoUrl) {
+                        setActiveVideoIndex(matchIdx);
+                        setPlayerMode("mp4");
+                      } else {
+                        setPlayerMode("studio");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-900 hover:bg-emerald-50 transition"
+                  >
+                    <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
+                    <span>
+                      {cut.cutRole === "ab_variant" ? "A/B" : cut.aspectRatio} · {cut.shotStyle} ({kb}) · QA {cut.qaScore}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {renderError && (
         <p className="font-mono text-xs font-bold text-red-500">{renderError}</p>

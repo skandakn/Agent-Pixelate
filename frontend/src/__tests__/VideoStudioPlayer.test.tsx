@@ -159,4 +159,88 @@ describe("VideoStudioPlayer", () => {
       })
     );
   });
+
+  it("renders Automated 5-Stage Video Pipeline UI, selects preset, and invokes onRunVideoPipeline", () => {
+    const preset = DEMO_PRESETS[0];
+    const onRunVideoPipeline = vi.fn();
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_pipeline_ui"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        renderError={null}
+        onRenderCustomCut={vi.fn()}
+        isRunningVideoPipeline={false}
+        onRunVideoPipeline={onRunVideoPipeline}
+        videoPipelineRun={{
+          pipelineId: "vpipe_demo_1",
+          campaignId: "camp_pipeline_ui",
+          preset: "social_duo",
+          status: "completed",
+          selectedShotStyle: "titanium_minimal",
+          selectedVariantStyle: null,
+          selectedVoice: "zira",
+          selectedAvatar: "leo",
+          voiceoverScript: "Introducing LumaDrop Hydro.",
+          directorRationale: "Minimalist studio choreography matched to brief.",
+          totalDurationMs: 3200,
+          qaScore: 100,
+          stages: [
+            { stageId: "director_plan", label: "Director Plan", ownerAgent: "@visual_pixelate", sponsorTag: "Lyzr + Finch", status: "completed", durationMs: 12, detail: "2 cuts" },
+            { stageId: "audio_mastering", label: "Voice & Foley", ownerAgent: "@visual_pixelate", sponsorTag: "AdaL Cache", status: "completed", durationMs: 240, detail: "VO cached" },
+            { stageId: "parallel_render", label: "Multi-Format Encode", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Mesh", status: "completed", durationMs: 2800, detail: "16:9 + 9:16" },
+            { stageId: "agent37_qa", label: "Container & Stream QA", ownerAgent: "@critic_pixelate", sponsorTag: "Agent37", status: "completed", durationMs: 90, detail: "100/100" },
+            { stageId: "publish_assets", label: "Publish to Studio", ownerAgent: "@orchestrator_pixelate", sponsorTag: "BAND Room", status: "completed", durationMs: 15, detail: "Ready" },
+          ],
+          cuts: [
+            {
+              video: {
+                id: "vid_master",
+                title: "Master 16:9",
+                videoUrl: "http://localhost:8000/api/campaigns/camp_pipeline_ui/assets/master.mp4",
+                aspectRatio: "16:9",
+                shotStyle: "titanium_minimal",
+                durationSec: 8,
+                promptSummary: "Automated cut",
+              },
+              shotStyle: "titanium_minimal",
+              aspectRatio: "16:9",
+              cutRole: "master",
+              fileSizeBytes: 245760,
+              qaPassed: true,
+              qaScore: 100,
+              hasAudioStream: true,
+              agent37JobId: "a37-1",
+              renderDurationMs: 1400,
+            },
+          ],
+          startedAt: new Date().toISOString(),
+          completedAt: new Date().toISOString(),
+          error: null,
+        }}
+      />
+    );
+
+    const pipelinePanel = screen.getByTestId("video-automation-pipeline");
+    expect(pipelinePanel).toHaveTextContent("Automated Video Pipeline");
+    expect(pipelinePanel).toHaveTextContent("QA 100/100");
+    expect(pipelinePanel).toHaveTextContent("16:9 · titanium_minimal (240 KB) · QA 100");
+
+    const presetSelect = screen.getByLabelText("Automated Video Pipeline Preset");
+    fireEvent.change(presetSelect, { target: { value: "ab_suite" } });
+
+    const runBtn = screen.getByTestId("run-video-pipeline-btn");
+    fireEvent.click(runBtn);
+
+    expect(onRunVideoPipeline).toHaveBeenCalledTimes(1);
+    expect(onRunVideoPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preset: "ab_suite",
+        shotStyle: "auto",
+        characterAvatar: "auto",
+      })
+    );
+  });
 });

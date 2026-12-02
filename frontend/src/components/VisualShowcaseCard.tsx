@@ -28,6 +28,8 @@ import {
   PosterTheme,
   StoryboardFrame,
   VideoAspectRatio,
+  VideoPipelineOptions,
+  VideoPipelineRun,
   VideoShotStyle,
   VisualCreative,
   VisualOption,
@@ -61,6 +63,9 @@ interface VisualShowcaseCardProps {
       characterPosition?: CharacterPosition;
     }
   ) => void;
+  videoPipelineRun?: VideoPipelineRun | null;
+  isRunningVideoPipeline?: boolean;
+  onRunVideoPipeline?: (options?: VideoPipelineOptions) => void;
 }
 
 export function VisualShowcaseCard({
@@ -76,6 +81,9 @@ export function VisualShowcaseCard({
   isRenderingCut,
   renderError,
   onRenderCustomCut,
+  videoPipelineRun = null,
+  isRunningVideoPipeline = false,
+  onRunVideoPipeline,
 }: VisualShowcaseCardProps) {
   const [activeTab, setActiveTab] = useState<"creatives" | "storyboard">("creatives");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -907,6 +915,9 @@ export function VisualShowcaseCard({
               isRenderingCut={isRenderingCut}
               renderError={renderError}
               onRenderCustomCut={onRenderCustomCut}
+              videoPipelineRun={videoPipelineRun}
+              isRunningVideoPipeline={isRunningVideoPipeline}
+              onRunVideoPipeline={onRunVideoPipeline}
             />
 
             {/* Storyboard Beats */}

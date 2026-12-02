@@ -3,8 +3,10 @@ import { buildSimulatedCampaignAssets, CUSTOM_STARTER_TEMPLATES, DEMO_PRESETS } 
 import {
   adaptBackendCampaignToAssets,
   buildSimulatedSponsorTelemetry,
+  buildSimulatedVideoPipelineRun,
   launchCampaignSession,
   pingOrchestratorHealth,
+  runAutomatedVideoPipeline,
 } from "@/lib/campaignClient";
 
 describe("campaignClient & Asset Builders", () => {
@@ -161,5 +163,78 @@ describe("campaignClient & Asset Builders", () => {
 
     expect(ids).toEqual(["camp_retry_ok"]);
     expect(modes[0]).toEqual({ mode: "live", notice: undefined });
+  });
+
+  it("executes automated video pipeline API and builds simulated ab_suite fallback runs", async () => {
+    const aetherBrief = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-saas")!.brief;
+    const sim = buildSimulatedVideoPipelineRun("camp_sim_vid", aetherBrief, {
+      preset: "ab_suite",
+    });
+    expect(sim.stages).toHaveLength(5);
+    expect(sim.cuts).toHaveLength(3);
+    expect(sim.cuts.map((c) => c.cutRole)).toEqual(["master", "vertical_short", "ab_variant"]);
+
+    const mockFetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        pipeline_id: "vpipe_live_9",
+        campaign_id: "camp_live_9",
+        preset: "social_duo",
+        status: "completed",
+        selected_shot_style: "cyberpunk_neon",
+        selected_variant_style: null,
+        selected_voice: "david",
+        selected_avatar: "maya",
+        voiceover_script: "AetherFlow AI launches now.",
+        director_rationale: "Tech SaaS profile mapped to Cyberpunk Neon.",
+        total_duration_ms: 3450,
+        qa_score: 100,
+        stages: [
+          {
+            stage_id: "director_plan",
+            label: "Director Plan",
+            owner_agent: "@visual_pixelate",
+            sponsor_tag: "Lyzr + Finch",
+            status: "completed",
+            duration_ms: 10,
+            detail: "2 cuts planned",
+          },
+        ],
+        cuts: [
+          {
+            asset: {
+              asset_id: "vid_16x9",
+              title: "AetherFlow 16:9",
+              platform: "video_cinema",
+              aspect_ratio: "16:9",
+              prompt_used: "[video_automation:master] Cyberpunk Neon",
+              file_path: "/data/campaigns/camp_live_9/assets/vid.mp4",
+              asset_url: "/api/campaigns/camp_live_9/assets/vid.mp4",
+              mime_type: "video/mp4",
+            },
+            shot_style: "cyberpunk_neon",
+            aspect_ratio: "16:9",
+            cut_role: "master",
+            file_size_bytes: 192512,
+            qa_passed: true,
+            qa_score: 100,
+            has_audio_stream: true,
+            agent37_job_id: "a37-job-9",
+            render_duration_ms: 1800,
+          },
+        ],
+        started_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+        error: null,
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const run = await runAutomatedVideoPipeline("camp_live_9", { preset: "social_duo" });
+    expect(run.pipelineId).toBe("vpipe_live_9");
+    expect(run.selectedShotStyle).toBe("cyberpunk_neon");
+    expect(run.qaScore).toBe(100);
+    expect(run.cuts[0].video.videoUrl).toContain("/api/campaigns/camp_live_9/assets/vid.mp4");
   });
 });

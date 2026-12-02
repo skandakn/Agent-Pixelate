@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -26,6 +26,7 @@ import {
   CharacterPosition,
   ConnectionMode,
   VideoAspectRatio,
+  VideoPipelineOptions,
   VideoShotStyle,
 } from "@/types/campaign";
 import {
@@ -37,6 +38,7 @@ import {
   approveBandHandoff,
   buildDefaultBandRoomState,
   buildSimulatedSponsorTelemetry,
+  buildSimulatedVideoPipelineRun,
   CampaignSessionController,
   downloadBandAuditLedger,
   fetchAdalTraces,
@@ -51,6 +53,7 @@ import {
   pingOrchestratorHealth,
   promoteBandMemoryToBrand,
   requestCustomVideoCut,
+  runAutomatedVideoPipeline,
   runBandCriticAudit,
   runLyzrAnalyze,
   sendBandRoomMessage,
@@ -155,6 +158,10 @@ export function CampaignWorkspace() {
     setAgent37Status,
     adalTraces,
     setAdalTraces,
+    videoPipelineRun,
+    setVideoPipelineRun,
+    isRunningVideoPipeline,
+    setIsRunningVideoPipeline,
   } = useCampaignStore();
 
   const { hasOnboarded, preferences, applyPreferencesToBrief, clearPreferences } =
@@ -320,6 +327,8 @@ export function CampaignWorkspace() {
       setFinalAssets(null);
       setExtraVideos([]);
       setVideoRenderError(null);
+      setVideoPipelineRun(null);
+      setIsRunningVideoPipeline(false);
       setLiveBandRoom(null);
       setLocalPinnedMemories([]);
       setLocalDelegations([]);
@@ -348,6 +357,9 @@ export function CampaignWorkspace() {
             setStatus("awaiting_approval");
             setCurrentStage("context_handoff");
           },
+          onVideoPipelineUpdate: (run) => {
+            setVideoPipelineRun(run);
+          },
           onComplete: (completeAssets) => {
             setFinalAssets(completeAssets);
             setPartialAssets(completeAssets);
@@ -372,6 +384,8 @@ export function CampaignWorkspace() {
       setFinalAssets,
       setMode,
       setCampaignId,
+      setVideoPipelineRun,
+      setIsRunningVideoPipeline,
       addEvent,
     ]
   );
@@ -436,6 +450,52 @@ export function CampaignWorkspace() {
       }
     },
     [campaignId]
+  );
+
+  const handleRunVideoPipeline = useCallback(
+    async (options?: VideoPipelineOptions) => {
+      const targetCid = campaignId || `camp_vpipe_${Date.now().toString(36)}`;
+      setIsRunningVideoPipeline(true);
+      setVideoRenderError(null);
+      try {
+        const run = isLiveBackend && campaignId
+          ? await runAutomatedVideoPipeline(campaignId, options)
+          : buildSimulatedVideoPipelineRun(targetCid, brief, options);
+        setVideoPipelineRun(run);
+        const generatedVideos = run.cuts
+          .map((c) => c.video)
+          .filter((v) => Boolean(v.videoUrl));
+        if (generatedVideos.length > 0) {
+          setExtraVideos((prev) => [
+            ...prev,
+            ...generatedVideos.filter((nv) => !prev.some((pv) => pv.id === nv.id)),
+          ]);
+        }
+        if (isLiveBackend && campaignId) {
+          void fetchAgent37Status().then((a37) => {
+            if (a37) setAgent37Status(a37);
+          });
+          void fetchAdalTraces(campaignId).then((adal) => {
+            if (adal) setAdalTraces(adal);
+          });
+        }
+      } catch (err) {
+        setVideoRenderError(
+          err instanceof Error ? err.message : "Automated video pipeline failed."
+        );
+      } finally {
+        setIsRunningVideoPipeline(false);
+      }
+    },
+    [
+      campaignId,
+      isLiveBackend,
+      brief,
+      setIsRunningVideoPipeline,
+      setVideoPipelineRun,
+      setAgent37Status,
+      setAdalTraces,
+    ]
   );
 
   const handleSendBandMessage = useCallback(
@@ -1070,6 +1130,9 @@ export function CampaignWorkspace() {
                       isRenderingCut={isRenderingCut}
                       renderError={videoRenderError}
                       onRenderCustomCut={handleRenderCustomCut}
+                      videoPipelineRun={videoPipelineRun}
+                      isRunningVideoPipeline={isRunningVideoPipeline}
+                      onRunVideoPipeline={handleRunVideoPipeline}
                     />
                   </div>
                   <div className="xl:col-span-5">

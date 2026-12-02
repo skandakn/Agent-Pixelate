@@ -19,6 +19,7 @@ import {
   LyzrMarketIntel,
   PipelineStage,
   PosterTheme,
+  VideoPipelineRun,
 } from "@/types/campaign";
 import { DEMO_PRESETS } from "@/data/presets";
 
@@ -53,6 +54,10 @@ export interface CampaignStoreState {
   agent37Status: { health: Agent37HealthReport; recentJobs: Agent37JobResult[] } | null;
   adalTraces: AdalTraceSummary | null;
 
+  // --- Automated Video Pipeline State ---
+  videoPipelineRun: VideoPipelineRun | null;
+  isRunningVideoPipeline: boolean;
+
   // --- Commercial Ad Poster Customizer State ---
   selectedCreativeIndex: number;
   selectedStyleIndex: number;
@@ -77,6 +82,8 @@ export interface CampaignStoreState {
   setFinchCatalog: (skills: FinchSkillCard[], telemetry: FinchTelemetrySummary | null) => void;
   setAgent37Status: (status: { health: Agent37HealthReport; recentJobs: Agent37JobResult[] } | null) => void;
   setAdalTraces: (traces: AdalTraceSummary | null) => void;
+  setVideoPipelineRun: (run: VideoPipelineRun | null) => void;
+  setIsRunningVideoPipeline: (running: boolean) => void;
   setSelectedCreativeIndex: (idx: number) => void;
   setSelectedStyleIndex: (idx: number) => void;
   setActivePosterTheme: (theme: PosterTheme) => void;
@@ -106,6 +113,8 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
   finchTelemetry: null,
   agent37Status: null,
   adalTraces: null,
+  videoPipelineRun: null,
+  isRunningVideoPipeline: false,
   selectedCreativeIndex: 0,
   selectedStyleIndex: 0,
   activePosterTheme: "billboard",
@@ -154,6 +163,10 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
 
   setAdalTraces: (adalTraces) => set({ adalTraces }),
 
+  setVideoPipelineRun: (videoPipelineRun) => set({ videoPipelineRun }),
+
+  setIsRunningVideoPipeline: (isRunningVideoPipeline) => set({ isRunningVideoPipeline }),
+
   setSelectedCreativeIndex: (selectedCreativeIndex) =>
     set({ selectedCreativeIndex, selectedStyleIndex: 0 }),
 
@@ -187,6 +200,8 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
       lyzrIntel: null,
       bandGovernanceReport: null,
       adalTraces: null,
+      videoPipelineRun: null,
+      isRunningVideoPipeline: false,
       selectedCreativeIndex: 0,
       selectedStyleIndex: 0,
       selectedHeadlineIndex: 0,

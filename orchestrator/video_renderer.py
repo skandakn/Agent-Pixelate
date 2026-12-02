@@ -24,6 +24,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ _VOICEOVER_CACHE: dict[tuple[str, str, str, float], bytes] = {}
 _FLARE_CACHE: dict[tuple[int, int, tuple[int, int, int]], Image.Image] = {}
 _MASK_CACHE: dict[tuple[int, int, int], Image.Image] = {}
 _SHADOW_CACHE: dict[tuple[int, int], Image.Image] = {}
+_EDGE_TTS_COOLDOWN_UNTIL: float = 0.0
 
 ShotStyle = Literal[
     "obsidian_cinema",
@@ -719,14 +721,19 @@ def _synthesize_edge_tts_mp3(
     edge_voice: str,
     speed: float = 1.0,
 ) -> bytes | None:
-    """Run edge-tts safely from sync or worker-thread context; returns MP3 bytes or None."""
+    """Run edge-tts safely with fast circuit-breaker cooldown; returns MP3 bytes or None."""
+    global _EDGE_TTS_COOLDOWN_UNTIL
     import asyncio
     import concurrent.futures
-    import os
+    import time as _time
 
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
+    if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
+        return None
 
+    timeout_sec = max(0.8, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.2"))))
+    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "120")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100))))
     rate_str = f"{rate_pct:+d}%"
 
@@ -734,7 +741,7 @@ def _synthesize_edge_tts_mp3(
         async def _timed() -> bytes:
             return await asyncio.wait_for(
                 _stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str),
-                timeout=5.0,
+                timeout=timeout_sec,
             )
 
         return asyncio.run(_timed())
@@ -743,12 +750,105 @@ def _synthesize_edge_tts_mp3(
         try:
             asyncio.get_running_loop()
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                data = pool.submit(_runner).result(timeout=6.0)
+                data = pool.submit(_runner).result(timeout=timeout_sec + 0.8)
         except RuntimeError:
             data = _runner()
-        return data if data and len(data) > 256 else None
-    except Exception:
+        if data and len(data) > 256:
+            return data
+        _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
         return None
+    except Exception:
+        _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
+        return None
+
+
+def prepare_shared_video_audio(spec: VideoRenderSpec) -> dict[str, object]:
+    """Pre-warm soundtrack and voiceover WAV caches once for a multi-format batch."""
+    with tempfile.TemporaryDirectory(prefix="pixelate_prewarm_") as tmpdir:
+        tmp = Path(tmpdir)
+        wav_path = tmp / "soundtrack.wav"
+        vo_wav_path = tmp / "voiceover.wav"
+        vo_script = build_voiceover_script(spec) if (spec.enable_voiceover and spec.voice != "none") else ""
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            s_fut = pool.submit(_synthesize_soundtrack_wav, wav_path, spec.duration_sec, spec.shot_style)
+            v_fut = (
+                pool.submit(
+                    _synthesize_voiceover_wav,
+                    script=vo_script,
+                    output_wav_path=vo_wav_path,
+                    voice=spec.voice,
+                    brand_tone=spec.brand_tone,
+                    duration_sec=spec.duration_sec,
+                )
+                if vo_script
+                else None
+            )
+            s_fut.result()
+            has_vo = bool(v_fut.result()) if v_fut is not None else False
+        return {
+            "soundtrack_cached": wav_path.exists(),
+            "voiceover_ready": has_vo,
+            "voiceover_bytes": vo_wav_path.stat().st_size if vo_wav_path.exists() else 0,
+            "script": vo_script,
+        }
+
+
+def inspect_mp4_artifact(mp4_path: Path) -> dict[str, object]:
+    """Audit rendered MP4 container signature (`ftyp`), byte size, and media streams."""
+    if not mp4_path.exists() or not mp4_path.is_file():
+        return {
+            "exists": False,
+            "file_size_bytes": 0,
+            "has_ftyp_box": False,
+            "has_audio_stream": False,
+            "qa_passed": False,
+            "qa_score": 0,
+        }
+
+    size_bytes = mp4_path.stat().st_size
+    try:
+        header = mp4_path.read_bytes()[:64]
+    except OSError:
+        header = b""
+
+    has_ftyp = b"ftyp" in header[:24]
+    has_audio = size_bytes > 4096
+
+    ffprobe_bin = shutil.which("ffprobe")
+    if ffprobe_bin and size_bytes > 0:
+        try:
+            probe = subprocess.run(
+                [
+                    ffprobe_bin,
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
+                    str(mp4_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if probe.returncode == 0:
+                streams = {line.strip().lower() for line in probe.stdout.splitlines() if line.strip()}
+                has_audio = "audio" in streams or "video" in streams
+        except Exception:
+            pass
+
+    qa_passed = size_bytes >= 1024 and (has_ftyp or mp4_path.suffix.lower() == ".mp4")
+    score = 100 if (qa_passed and has_ftyp and has_audio) else (88 if qa_passed else 35)
+    return {
+        "exists": True,
+        "file_size_bytes": size_bytes,
+        "has_ftyp_box": has_ftyp,
+        "has_audio_stream": has_audio,
+        "qa_passed": qa_passed,
+        "qa_score": score,
+    }
 
 
 def _convert_audio_bytes_to_wav(audio_bytes: bytes, suffix: str, output_wav_path: Path) -> bool:

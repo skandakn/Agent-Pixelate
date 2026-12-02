@@ -19,6 +19,8 @@ from shared.schemas import (
     CampaignResponse,
     CampaignStatus,
     CopyOutput,
+    VideoPipelineRun,
+    VisualAsset,
     VisualOutput,
     utc_now,
 )
@@ -202,6 +204,40 @@ class CampaignStore:
             existing = dict(campaign.sponsor_telemetry or {})
             existing[sponsor_key] = dict(telemetry)
             campaign.sponsor_telemetry = existing
+            campaign.updated_at = utc_now()
+            await asyncio.to_thread(self._save_sync, campaign)
+            return campaign
+
+    async def set_video_pipeline(
+        self,
+        campaign_id: str,
+        video_pipeline: VideoPipelineRun,
+    ) -> CampaignResponse | None:
+        """Atomically persist the latest automated video pipeline state onto the campaign."""
+        async with self._locks[campaign_id]:
+            campaign = await asyncio.to_thread(self._load_sync, campaign_id)
+            if campaign is None:
+                return None
+            campaign.video_pipeline = video_pipeline
+            campaign.updated_at = utc_now()
+            await asyncio.to_thread(self._save_sync, campaign)
+            return campaign
+
+    async def append_visual_assets(
+        self,
+        campaign_id: str,
+        new_assets: list[VisualAsset],
+    ) -> CampaignResponse | None:
+        """Atomically append rendered visual/video assets while avoiding ID duplicates."""
+        async with self._locks[campaign_id]:
+            campaign = await asyncio.to_thread(self._load_sync, campaign_id)
+            if campaign is None or campaign.visual_output is None:
+                return campaign
+            existing_ids = {a.asset_id for a in campaign.visual_output.assets}
+            for asset in new_assets:
+                if asset.asset_id not in existing_ids:
+                    campaign.visual_output.assets.append(asset)
+                    existing_ids.add(asset.asset_id)
             campaign.updated_at = utc_now()
             await asyncio.to_thread(self._save_sync, campaign)
             return campaign

@@ -39,6 +39,7 @@ from orchestrator.band_client import BandAdapter
 from orchestrator.config import Settings
 from orchestrator.event_bus import AsyncEventBus
 from orchestrator.storage import CampaignStore
+from orchestrator.video_pipeline import AutomatedVideoPipelineRunner
 from orchestrator.video_renderer import (
     AspectRatio,
     SHOT_STYLES,
@@ -59,6 +60,8 @@ from shared.schemas import (
     CopyOutput,
     EventType,
     PlatformCopy,
+    VideoPipelineRequest,
+    VideoPipelineRun,
     VisualAsset,
     VisualOutput,
 )
@@ -2311,6 +2314,8 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
+        fps: int = 20,
+        duration_sec: float = 8.0,
     ) -> VisualAsset:
         req = campaign.request
         style_meta = SHOT_STYLES.get(shot_style, SHOT_STYLES["obsidian_cinema"])
@@ -2358,8 +2363,8 @@ class CampaignCoordinator:
             palette=palette,
             aspect_ratio=aspect_ratio,
             shot_style=shot_style,
-            duration_sec=8.0,
-            fps=20,
+            duration_sec=duration_sec,
+            fps=fps,
             hero_image_paths=resolved_heroes,
             enable_voiceover=enable_voiceover,
             voice=voice,
@@ -2463,6 +2468,8 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
+        fps: int = 20,
+        duration_sec: float = 8.0,
     ) -> VisualAsset:
         """Render a fresh on-demand MP4 cut for an existing campaign and persist it."""
         campaign = await self.store.get_campaign(campaign_id)
@@ -2548,14 +2555,8 @@ class CampaignCoordinator:
             character_position=character_position,
         )
 
-        # Persist the newly rendered video onto the campaign's visual_output
-        if campaign.visual_output is not None:
-            campaign.visual_output.assets.append(video_asset)
-            await self.store.set_visual_output(
-                campaign_id,
-                campaign.visual_output,
-                status=campaign.status,
-            )
+        # Persist the newly rendered video atomically onto the campaign's visual_output
+        await self.store.append_visual_assets(campaign_id, [video_asset])
 
         await self.band.post_room_message(
             campaign_id=campaign_id,
@@ -2568,6 +2569,68 @@ class CampaignCoordinator:
         )
 
         return video_asset
+
+    async def run_video_pipeline(
+        self,
+        campaign_id: str,
+        pipeline_request: VideoPipelineRequest | None = None,
+    ) -> VideoPipelineRun:
+        """Execute the 5-stage automated video production pipeline for a campaign."""
+        campaign = await self.store.get_campaign(campaign_id)
+        if campaign is None:
+            raise KeyError(f"Campaign '{campaign_id}' not found.")
+
+        req = pipeline_request or VideoPipelineRequest()
+        runner = AutomatedVideoPipelineRunner(
+            store=self.store,
+            band=self.band,
+            finch_loader=self.finch_loader,
+            agent37=self.agent37,
+            render_asset_fn=self._render_video_asset,
+            default_palette=DEFAULT_PALETTE,
+        )
+        run = await runner.run(campaign, req)
+
+        # Record AdaL execution trace + Finch summary telemetry cleanly
+        trace_exporter = AdalFlowTraceExporter(
+            campaign_id=campaign_id,
+            trace_dir=self.store.campaign_dir(campaign_id),
+        )
+        trace_exporter.record_span(
+            name="video_pipeline.automated_run",
+            agent_handle=AgentHandle.VISUAL.value,
+            component="AutomatedVideoPipelineRunner",
+            duration_ms=run.total_duration_ms,
+            metadata={
+                "preset": run.preset,
+                "cuts": len(run.cuts),
+                "qa_score": run.qa_score,
+                "shot_style": run.selected_shot_style,
+            },
+        )
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "adal",
+            {
+                "tracing_enabled": self.settings.adal_tracing_enabled,
+                "span_count": len(trace_exporter.spans),
+                "optimizer_iterations": len(self.adal_optimizer.history),
+                "rag_top_k": self.adal_rag.top_k,
+            },
+        )
+        await self.store.update_sponsor_telemetry(
+            campaign_id,
+            "finch",
+            self.finch_loader.get_telemetry_summary(campaign_id=campaign_id),
+        )
+        return run
+
+    async def get_video_pipeline(self, campaign_id: str) -> VideoPipelineRun | None:
+        """Return the latest persisted automated video pipeline run for a campaign."""
+        campaign = await self.store.get_campaign(campaign_id)
+        if campaign is None:
+            raise KeyError(f"Campaign '{campaign_id}' not found.")
+        return campaign.video_pipeline
 
     @staticmethod
     def _render_concept_svg(
