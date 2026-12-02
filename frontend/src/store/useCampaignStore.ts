@@ -68,6 +68,8 @@ export interface CampaignStoreState {
   previewAspect: "4:5" | "1:1" | "16:9" | "9:16";
 
   // --- Actions ---
+  // Accept either direct values or React-style updater callbacks to avoid stale closure bugs
+  // during async WebSocket streams and rapid interactive poster customization.
   setBrief: (brief: CampaignBrief | ((prev: CampaignBrief) => CampaignBrief)) => void;
   setStatus: (status: CampaignExecutionStatus) => void;
   setCampaignId: (id: string | null) => void;
@@ -135,6 +137,7 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
 
   setMode: (mode, notice = null) => set({ mode, modeNotice: notice }),
 
+  // Append live WebSocket events while keeping stage progress synchronized with backend transitions.
   addEvent: (event) =>
     set((state) => ({
       events: [...state.events, event],
@@ -145,6 +148,7 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
 
   setCurrentStage: (currentStage) => set({ currentStage }),
 
+  // Merge incremental asset slices (creatives before copy) so UI cards stream in progressively.
   setPartialAssets: (updater) =>
     set((state) => ({
       partialAssets:

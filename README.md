@@ -10,7 +10,7 @@ Powered by the **BAND Multi-Agent Protocol**, **Google Gemini**, **Next.js 14**,
 
 [![Live Demo](https://img.shields.io/badge/🌐_Live_Website-agent--pixelate.onrender.com-00E599?style=for-the-badge&logo=render&logoColor=black)](https://agent-pixelate.onrender.com)
 [![CI/CD](https://img.shields.io/github/actions/workflow/status/skandakn/Agent-Pixelate/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI%2FCD)](https://github.com/skandakn/Agent-Pixelate/actions)
-[![Tests](https://img.shields.io/badge/Tests-75%2F75%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
+[![Tests](https://img.shields.io/badge/Tests-94%2F94%20Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js%2014.2%20App%20Router-black?style=for-the-badge&logo=next.js&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20Python%203.11-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://github.com/skandakn/Agent-Pixelate)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -76,7 +76,7 @@ Built for the **Marketing — Create & Copy** multi-agent track, Agent Pixelate 
 | :--- | :--- | :--- |
 | **BAND (`band.ai`)** | Multi-agent room routing (`@mention`), Human `/me` vs Agent dual-scope policy, Per-Agent Focus isolation, Loop Guard circuit breaker, Cross-Session Brand Memory & SHA-256 audit chain. | [`orchestrator/band_client.py`](orchestrator/band_client.py), [`orchestrator/band_control_plane.py`](orchestrator/band_control_plane.py), `/api/band/governance-report` |
 | **AdaL (`adalagent.ai`)** | `adalflow.Component` agents, `Generator` + `DataClassParser`, `BM25Retriever` brand RAG, `Parameter`-backed prompt optimizer & span tracing. | [`agents/adal_harness.py`](agents/adal_harness.py), [`agents/contracts.py`](agents/contracts.py), `/api/campaigns/{id}/adal/traces` |
-| **Finch (`finchtech.ai`)** | 9 standardized progressive-disclosure `*.SKILL.md` domain modules dynamically exposed to AdaL `FunctionTool`s with trigger routing & invocation telemetry. | [`agents/skill_loader.py`](agents/skill_loader.py), [`agents/skills/`](agents/skills), `/api/finch/skills` |
+| **Finch (`finchtech.ai`)** | 11 standardized progressive-disclosure `*.SKILL.md` domain modules dynamically exposed to AdaL `FunctionTool`s with trigger routing & invocation telemetry. | [`agents/skill_loader.py`](agents/skill_loader.py), [`agents/skills/`](agents/skills), `/api/finch/skills` |
 | **Lyzr (`lyzr.ai`)** | Pre-launch market intelligence powered by `lyzr-python-sdk` & Studio v3 Inference (`/v3/inference/chat/`) scoring Creative IQ, CTR likelihood, competitor gaps & top copy lift variants. | [`agents/lyzr_harness.py`](agents/lyzr_harness.py), `/api/campaigns/{id}/lyzr/intel`, `/api/campaigns/{id}/lyzr/analyze` |
 | **Agent37 (`agent37.com`)** | Dual-plane cloud sandbox client (`api.agent37.com/v1` Bearer + `*.agent37.app` `X-Agent37-Key`) mounting persistent `/data/campaigns` storage and routing isolated FFmpeg renders. | [`orchestrator/agent37_client.py`](orchestrator/agent37_client.py), [`agent37.yaml`](agent37.yaml), `/api/agent37/status` |
 
@@ -191,21 +191,44 @@ sequenceDiagram
 
 ---
 
-## 🛠️ Tech Stack & Infrastructure
+## 🛠️ Tech Stack, Storage & Repository Structure
+
+```
+Agent-Pixelate/
+├── shared/schemas.py                  # Strict Pydantic v2 contracts across Orchestrator, Agents & BAND WS
+├── orchestrator/                      # FastAPI async backend (Python 3.11/3.12)
+│   ├── main.py                        # REST endpoints, WebSockets, static bundle mount & X-Correlation-ID middleware
+│   ├── workflow.py                    # Multi-agent coordinator (@orchestrator, @visual, @copy, @critic)
+│   ├── band_client.py                 # BAND room lifecycle, @mention router & async local fallback bus
+│   ├── band_control_plane.py          # Dual-scope PolicyEngine, FocusProjector, LoopGuard & SHA-256 AuditLedger
+│   ├── video_pipeline.py              # 5-stage automated video workflow (Director -> Audio -> Parallel MP4 -> QA -> Publish)
+│   ├── video_renderer.py              # Pillow/FFmpeg engine, 2-bone IK Stickman overlays & circuit-broken TTS fallback
+│   ├── agent37_client.py              # Dual-plane gVisor sandbox client & persistent /data/campaigns volume jobs
+│   └── storage.py                     # Per-campaign asyncio-locked atomic JSON state & media store
+├── agents/                            # Specialized multi-agent & AI sponsor adapters
+│   ├── adal_harness.py                # AdalFlow Component runtime, BM25Retriever RAG, Optimizer & trace exporter
+│   ├── lyzr_harness.py                # Lyzr Studio v3 & SDK pre-launch Creative IQ + ranked copy variants
+│   ├── skill_loader.py                # Finch progressive-disclosure SKILL.md parser & trigger telemetry
+│   └── skills/                        # 11 modular *.SKILL.md domain playbooks
+└── frontend/                          # Next.js 14.2 App Router + React 18 + Three.js + Zustand 5
+    └── src/                           # Studio components, ThreeWorldStage/stickmanExplainer, client & Vitest suites
+```
+
+- **State Persistence & Vector/Lexical Retrieval:** Campaign snapshots (`state.json`), BAND memories, and media assets persist atomically via `CampaignStore` on the mounted `/data/campaigns` volume, while `AdalBrandRAGRetriever` performs BM25 retrieval over shared guardrails before `@copy_pixelate` synthesis.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                          FRONTEND                           │
 │  Next.js 14.2 (App Router) · React 18 · TypeScript 5.7      │
 │  Tailwind CSS 3.4 · Framer Motion · Three.js · Zustand 5    │
-│  Lucide Icons · JSZip · Vite & Vitest                       │
+│  Lucide Icons · JSZip · Strict tsc · ESLint · Vitest        │
 └──────────────────────────────┬──────────────────────────────┘
-                               │ HTTP / WebSocket (SSE/WS)
+                               │ HTTP / WebSocket (WS)
 ┌──────────────────────────────▼──────────────────────────────┐
 │                     BACKEND ORCHESTRATOR                    │
 │  FastAPI · Uvicorn · Python 3.11/3.12 · Pydantic v2         │
-│  BAND Protocol Adapter · Google GenAI SDK · OpenAI SDK      │
-│  Pillow · MoviePy · ffmpeg · Structured JSON Logger         │
+│  BAND Control Plane · AdaL RAG · Finch · Lyzr · Agent37     │
+│  Pillow · ffmpeg · Circuit-Broken TTS · JSON Trace Logger   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -271,36 +294,36 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 The codebase is fortified with comprehensive automated test suites across both backend and frontend:
 
-### Backend Tests (30/30 Passing)
+### Backend Tests (37/37 Passing)
 ```bash
-# Run complete pytest suite from repository root
-python -m pytest orchestrator/tests agents/tests -v --tb=short
+# Run complete pytest suite with coverage from repository root
+python -m pytest orchestrator/tests agents/tests --cov=orchestrator --cov=agents --cov=shared -v --tb=short
 ```
 - `test_orchestrator.py`: Strict schema validation, end-to-end fallback pipeline, neural TTS voiceover, 5-sponsor REST APIs (`/health`, `/api/finch/skills`, `/api/agent37/status`, `/api/campaigns/{id}/lyzr/intel`, `/api/campaigns/{id}/adal/traces`).
 - `test_band_collaboration.py`: BAND control plane, focus windows, critic audits, `/api/band/governance-report`, and cross-session memory federation.
 - `test_agent37_client.py`: Agent37 `/v1/instances` Control-Plane + `X-Agent37-Key` Instance-Plane job execution and volume logs.
 - `test_security_and_logging.py`: Credential masking, SecretManager provider fallback, `X-Correlation-ID` structured JSON logging, and security audit API.
-- `test_video_renderer.py`: Kinetic video generation, procedural character animation, `edge-tts` voiceover, and FFmpeg sidechain-ducked MP4 export.
-- `test_agents.py` & `test_lyzr_harness.py`: AdaL `BM25Retriever` RAG, `Parameter` prompt optimizer, `adalflow.tracing`, all 9 Finch `*.SKILL.md` modules, and Lyzr Studio v3 inference.
+- `test_video_renderer.py`: Kinetic video generation, 2-bone IK Stickman presenter overlays, `edge-tts` voiceover, and FFmpeg sidechain-ducked MP4 export.
+- `test_video_pipeline.py`: 5-stage automated video pipeline presets (`social_duo`, `ab_suite`, `youtube_master`, `shorts_vertical`), MP4 container QA auditing, and API persistence.
+- `test_agents.py` & `test_lyzr_harness.py`: AdaL `BM25Retriever` RAG, `Parameter` prompt optimizer, `adalflow.tracing`, Finch `*.SKILL.md` modules, and Lyzr Studio v3 inference.
 
-### Frontend Tests (45/45 Passing)
+### Frontend Tests (57/57 Passing across 13 Suites) & Strict Typecheck
 ```bash
 cd frontend
-npm run test
+npm run verify   # Runs next lint, tsc --noEmit, vitest run & next build
 ```
-- `adPosterRenderer.test.ts`: Theme geometry, dimensions, and styling rules.
-- `productImagery.test.ts`: Category detection, photo matching, and metadata generation.
-- `campaignClient.test.ts`: REST/WebSocket client adapters, normalizers, and 5-sponsor telemetry simulation.
-- `characterAnimation.test.ts`: Procedural canvas character animation, lip sync, and audio visualizer.
-- `useCampaignStore.test.ts`: Zustand store state transitions, 5-sponsor telemetry state, and parameter updates.
-- `SponsorStackIntelPanel.test.tsx` & `VideoStudioPlayer.test.tsx`: Interactive 5-sponsor telemetry UI tabs and neural TTS studio player controls.
+- `adPosterRenderer.test.ts`, `productImagery.test.ts` & `CopyDeckCard.test.tsx`: Poster themes, word-boundary product category matching, social channel tabs, and Meta preview synthesis.
+- `campaignClient.test.ts` & `useCampaignStore.test.ts`: REST/WebSocket recovery adapters, Zustand state transitions, 5-sponsor telemetry, and automated video pipeline state.
+- `BandCollaborationRoom.test.tsx` & `SponsorStackIntelPanel.test.tsx`: Room `@mention` / Memory / Focus / Control tabs and 5-sponsor intelligence dashboard.
+- `VideoStudioPlayer.test.tsx`, `stickmanExplainer.test.ts` & `characterAnimation.test.ts`: 5-stage pipeline UI, 2-bone IK solver, Three.js 3D world stage, and neural TTS controls.
+- `OnboardingQuestionnaire.test.tsx`, `useOnboardingPreferences.test.ts` & `ThreeDLandingGate.test.ts`: Interactive MCQ onboarding and 3D guest preview access.
 
 ### Production Static Build
 ```bash
 cd frontend
 npm run build
 ```
-- Verified with zero TypeScript errors and zero warnings (`Route (app): 72.7 kB`, `First Load JS: 186 kB`).
+- Verified with zero TypeScript errors (`tsc --noEmit`), zero ESLint warnings, and clean Next.js static export (`5/5` pages).
 
 ---
 

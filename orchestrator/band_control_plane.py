@@ -30,10 +30,9 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from shared.schemas import (
-    AgentEvent,
     AgentHandle,
     BandAgentDirectoryEntry,
     BandAuditEntry,
@@ -257,15 +256,18 @@ class BandLoopGuard:
     ) -> tuple[bool, str]:
         """Validate whether an `@mention` hop is permitted by the circuit breaker."""
         state = self.get_state(campaign_id)
+        # Human intervention acts as a hard circuit reset so operators can always resume stalled rooms.
         if from_handle.lower() == AgentHandle.HUMAN.value:
             self.reset_on_human_turn(campaign_id)
             state.last_route = f"{from_handle} -> {to_handle}"
             return True, "Human-initiated delegation permitted."
 
+        # Block reflexive mentions early before consuming token budget or spawning background tasks.
         if from_handle.lower() == to_handle.lower():
             state.blocked_loops += 1
             return False, f"Self-mention loop blocked ({from_handle} -> {to_handle})."
 
+        # Trip circuit breaker once consecutive agent hops reach max_agent_hops to prevent ping-pong loops.
         if state.strict_mode and state.current_hops >= state.max_agent_hops:
             state.blocked_loops += 1
             state.circuit_open = True

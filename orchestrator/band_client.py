@@ -823,6 +823,9 @@ class BandAdapter:
 
     async def build_room_snapshot(self, campaign: CampaignResponse) -> BandRoomSnapshot:
         """Assemble the complete live BAND room & Control Plane state for collaboration UI."""
+        # Capture in-memory critic_report BEFORE awaiting store I/O so snapshot consistency matches
+        # `campaign.events` read by the caller (prevents TOCTOU torn reads during concurrent audit writes).
+        critic_report = self._critic_reports.get(campaign.campaign_id)
         memories = await self.get_room_memories(campaign.campaign_id, campaign.room_id)
         brand_memories = self.brand_vault.list_brand_memories(campaign.request.brand_name)
         approval_required = bool(campaign.request.metadata.get("require_handoff_approval", False))
@@ -873,7 +876,7 @@ class BandAdapter:
             focus_windows=focus_windows,
             policies=self.policy_engine.get_policies(campaign.campaign_id),
             loop_guard=self.loop_guard.get_state(campaign.campaign_id),
-            critic_report=self._critic_reports.get(campaign.campaign_id),
+            critic_report=critic_report,
             audit_chain_head=audit_head,
             updated_at=utc_now(),
         )

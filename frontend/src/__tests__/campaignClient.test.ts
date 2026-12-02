@@ -59,9 +59,12 @@ describe("campaignClient & Asset Builders", () => {
     const adapted = adaptBackendCampaignToAssets(
       {
         campaign_id: "camp_aether_01",
+        room_id: "room_aether_01",
+        transport: "local_fallback",
         status: "completed",
         created_at: "2026-12-02T03:00:00Z",
         visual_output: {
+          campaign_id: "camp_aether_01",
           creative_direction: "Dark-mode telemetry interface framed for platform architects.",
           mood_keywords: ["Bold", "Autonomous"],
           color_palette: ["#09090B", "#8B5CF6", "#06B6D4", "#272736", "#F8FAFC"],
@@ -79,6 +82,7 @@ describe("campaignClient & Asset Builders", () => {
           ],
         },
         copy_output: {
+          campaign_id: "camp_aether_01",
           campaign_tagline: "12-Second PR Reviews Without Drift.",
           brand_voice_summary: "Crisp engineering authority",
           key_messages: ["Automated PR reviews"],

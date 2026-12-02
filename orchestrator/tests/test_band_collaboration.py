@@ -106,7 +106,12 @@ async def test_band_full_control_plane_focus_critic_cross_session_and_audit(
 
             for _ in range(50):
                 room = (await client.get(f"/api/campaigns/{campaign_id}/band/room")).json()
-                if room["status"] == "completed" and room["critic_report"] is not None:
+                event_types_now = {m["event_type"] for m in room["messages"]}
+                if (
+                    room["status"] == "completed"
+                    and room["critic_report"] is not None
+                    and "band_telemetry" in event_types_now
+                ):
                     break
                 await asyncio.sleep(0.1)
 

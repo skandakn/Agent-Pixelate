@@ -1,13 +1,11 @@
-from pathlib import Path
 from unittest.mock import patch
 import sys
 import types
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from orchestrator.video_renderer import (
     VideoRenderSpec,
-    build_directors_shot_list,
     build_voiceover_script,
     build_voiceover_beats,
     resolve_edge_voice,

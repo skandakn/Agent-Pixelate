@@ -280,10 +280,12 @@ class CampaignCoordinator:
         self.adal_optimizer = AdalCopyPromptOptimizer()
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._http: httpx.AsyncClient | None = None
+        # Cap concurrent FFmpeg encodes at 2 so parallel video batches never saturate container CPU/RAM.
         self._video_semaphore = asyncio.Semaphore(2)
         self._gemini_image_disabled: bool = False
 
-        # Wire Band `@mention` routing directly to agent dispatchers
+        # Register push callbacks from the BAND @mention router directly onto agent dispatchers
+        # so orchestrator hops and human revisions stay decoupled from transport (live vs fallback).
         self.band.register_mention_handler(
             AgentHandle.VISUAL.value, self._on_visual_mentioned
         )
@@ -1054,6 +1056,8 @@ class CampaignCoordinator:
         if campaign is None:
             raise KeyError(f"Campaign '{campaign_id}' not found")
 
+        # Pre-flight mute + Loop Guard circuit-breaker check: prevents runaway @critic <-> @copy
+        # revision storms and emits a structured POLICY_BLOCKED event for audit transparency.
         if self.band.policy_engine.is_muted(campaign_id, AgentHandle.CRITIC.value):
             raise PermissionError("@critic_pixelate is currently muted by room governance policy.")
 
@@ -1071,6 +1075,7 @@ class CampaignCoordinator:
             )
             raise PermissionError(guard_msg)
 
+        # Build a role-scoped Focus window for @critic_pixelate so QA inspects only relevant artifacts/rules.
         memories = await self.band.get_room_memories(campaign_id, campaign.room_id)
         focus = await self.band.get_agent_focus(campaign, AgentHandle.CRITIC.value)
         self.band.set_participant_status(campaign_id, AgentHandle.CRITIC.value, "working")
