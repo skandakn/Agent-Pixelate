@@ -14,7 +14,11 @@ import {
   VisualOption,
 } from "@/types/campaign";
 import { CreativeMotif, generateCreativeSvg } from "@/lib/creativeArt";
-import { getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/productImagery";
+import {
+  detectProductCategory,
+  getPosterMetadataForBrief,
+  getProductVisualOptions,
+} from "@/lib/productImagery";
 
 export const DEMO_PRESETS: DemoPreset[] = [
   {
@@ -150,32 +154,10 @@ export const CUSTOM_STARTER_TEMPLATES: CustomStarterTemplate[] = [
 ];
 
 function detectMotif(brief: CampaignBrief): CreativeMotif {
-  const haystack = `${brief.productName} ${brief.productDescription}`.toLowerCase();
-  if (
-    haystack.includes("bottle") ||
-    haystack.includes("hydro") ||
-    haystack.includes("water") ||
-    haystack.includes("hydration")
-  ) {
-    return "bottle";
-  }
-  if (
-    haystack.includes("earbud") ||
-    haystack.includes("audio") ||
-    haystack.includes("noise") ||
-    haystack.includes("aether") ||
-    haystack.includes("sound")
-  ) {
-    return "earbuds";
-  }
-  if (
-    haystack.includes("matcha") ||
-    haystack.includes("tea") ||
-    haystack.includes("kyoto") ||
-    haystack.includes("kuroha")
-  ) {
-    return "matcha";
-  }
+  const category = detectProductCategory(brief);
+  if (category === "hydration_bottle") return "bottle";
+  if (category === "audio_earbuds") return "earbuds";
+  if (category === "matcha_tea") return "matcha";
   return "abstract";
 }
 
@@ -264,30 +246,11 @@ export function buildSimulatedCampaignAssets(
   const audience = brief.targetAudience.trim() || "modern digital consumers";
   const tone = brief.brandTone;
 
-  const headlineSets: Record<CreativeMotif, [string, string, string]> = {
-    bottle: [
-      "PURE HYDRATION. ZERO PLASTIC.",
-      "LIGHT THAT PURIFIES EVERY SIP",
-      "ENGINEERED FOR DAILY RECOVERY",
-    ],
-    earbuds: [
-      "SILENCE THE NOISE. HEAR GENIUS.",
-      "NEURAL ACOUSTICS IN MOTION",
-      "42 HOURS OF DEEP FLOW STATE",
-    ],
-    matcha: [
-      "STONE-MILLED IN UJI. POURED FRESH.",
-      "CALM FOCUS WITHOUT THE CRASH",
-      "FIRST HARVEST RITUAL, DELIVERED",
-    ],
-    abstract: [
-      `${product.toUpperCase()} REIMAGINED.`,
-      `CRAFTED FOR ${tone.toUpperCase()} IMPACT`,
-      "BUILT TO STAND OUT EVERYWHERE",
-    ],
-  };
-
-  const [h1, h2, h3] = headlineSets[motif];
+  const visualOptions = getProductVisualOptions(brief, campaignId);
+  const posterMeta = getPosterMetadataForBrief(brief);
+  const h1 = posterMeta.headlines[0] || `${product.toUpperCase()} REIMAGINED.`;
+  const h2 = posterMeta.headlines[1] || `CRAFTED FOR ${tone.toUpperCase()} IMPACT`;
+  const h3 = posterMeta.headlines[2] || "BUILT TO STAND OUT EVERYWHERE";
 
   const art1 = generateCreativeSvg({
     brandName: product,
@@ -328,10 +291,8 @@ export function buildSimulatedCampaignAssets(
     variant: 2,
   });
 
-  const visualOptions = getProductVisualOptions(brief, campaignId);
-  const posterMeta = getPosterMetadataForBrief(brief);
   const studioOpt = visualOptions[0] ?? {
-    imageUrl: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1400&q=85",
+    imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1400&q=85",
     lighting: "Dual-axis rim lighting with cool cyan bounce and obsidian negative space",
     composition: "Asymmetric rule-of-thirds split; tactile hardware silhouette anchored right",
   };
@@ -553,24 +514,19 @@ export function buildSimulatedCampaignAssets(
     "#Pixelate",
   ];
 
-  const productNameLower = brief.productName.toLowerCase();
   let defaultVideoUrl = "/videos/lumadrop-cinema-16x9.mp4";
   const defaultReelUrl = "/videos/lumadrop-reels-9x16.mp4";
-  let defaultShotStyle: VideoShotStyle = "obsidian_cinema";
-
-  if (
-    productNameLower.includes("pod") ||
-    productNameLower.includes("ear") ||
-    productNameLower.includes("audio") ||
+  let defaultShotStyle: VideoShotStyle =
     tone === "Bold"
-  ) {
+      ? "pulse_drop"
+      : tone === "Luxury"
+        ? "luxury_editorial"
+        : "obsidian_cinema";
+
+  if (motif === "earbuds") {
     defaultVideoUrl = "/videos/aetherpods-cinema-16x9.mp4";
     defaultShotStyle = "pulse_drop";
-  } else if (
-    productNameLower.includes("matcha") ||
-    productNameLower.includes("kuroha") ||
-    tone === "Luxury"
-  ) {
+  } else if (motif === "matcha") {
     defaultVideoUrl = "/videos/kuroha-cinema-16x9.mp4";
     defaultShotStyle = "luxury_editorial";
   }

@@ -187,7 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "status": "ok",
             "service": cfg.app_name,
             "version": cfg.app_version,
-            "image_api": "gemini-nano-banana-2.1",
+            "image_api": os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image"),
             "environment": cfg.environment,
             "storage_dir": str(store.base_dir),
             "band": band.status_summary(),

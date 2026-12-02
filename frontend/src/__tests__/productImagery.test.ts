@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  detectProductCategory,
   getPosterMetadataForBrief,
   getProductVisualOptions,
 } from "@/lib/productImagery";
-import { DEMO_PRESETS } from "@/data/presets";
+import { CUSTOM_STARTER_TEMPLATES, DEMO_PRESETS } from "@/data/presets";
 import { CampaignBrief } from "@/types/campaign";
 
 describe("productImagery & Commercial Poster Engine", () => {
@@ -30,6 +31,33 @@ describe("productImagery & Commercial Poster Engine", () => {
     expect(meta.badge).toContain("FIRST HARVEST");
   });
 
+  it("classifies all custom starter templates without earbuds or substring leakage", () => {
+    const saasStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-saas")!.brief;
+    const apparelStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-apparel")!.brief;
+    const homeStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-smarthome")!.brief;
+    const luxuryStarter = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-luxury")!.brief;
+
+    expect(detectProductCategory(saasStarter)).toBe("saas_software");
+    expect(detectProductCategory(apparelStarter)).toBe("footwear_apparel");
+    expect(detectProductCategory(homeStarter)).toBe("smart_home");
+    expect(detectProductCategory(luxuryStarter)).toBe("skincare_beauty");
+
+    const saasMeta = getPosterMetadataForBrief(saasStarter);
+    expect(saasMeta.badge).toContain("AI WORKFLOWS");
+    expect(saasMeta.headlines[0]).not.toContain("SILENCE THE CITY");
+    expect(saasMeta.tagline).toContain("Autonomous agentic workflow engine");
+
+    // Verify substring collision resistance ('tea' in teams, 'ring' in monitoring, 'pod' in pods)
+    const trapBrief: CampaignBrief = {
+      productName: "OpsPulse SaaS",
+      productDescription: "Team monitoring platform for Kubernetes pods and software developer workflows.",
+      targetAudience: "Platform engineers",
+      brandTone: "Bold",
+      platforms: ["LinkedIn"],
+    };
+    expect(detectProductCategory(trapBrief)).toBe("saas_software");
+  });
+
   it("generates 4 distinct visual photography styles with images", () => {
     const options = getProductVisualOptions(DEMO_PRESETS[0].brief, "camp_123");
     expect(options).toHaveLength(4);
@@ -45,7 +73,7 @@ describe("productImagery & Commercial Poster Engine", () => {
     });
   });
 
-  it("falls back gracefully for unknown generic products", () => {
+  it("falls back gracefully for unknown generic products without headphone imagery", () => {
     const genericBrief: CampaignBrief = {
       productName: "Quantum Widget X",
       productDescription: "An enigmatic quantum device with mysterious properties.",
@@ -59,5 +87,6 @@ describe("productImagery & Commercial Poster Engine", () => {
 
     const options = getProductVisualOptions(genericBrief, "camp_generic");
     expect(options).toHaveLength(4);
+    expect(options[0].imageUrl).not.toContain("photo-1505740420928");
   });
 });

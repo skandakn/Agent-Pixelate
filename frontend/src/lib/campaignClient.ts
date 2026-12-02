@@ -237,7 +237,35 @@ function mapBackendEventTitle(eventType: string, sender: AgentSender): string {
   }
 }
 
-function adaptBackendCampaignToAssets(
+function buildVisualOptionsWithPrimary(
+  assetId: string,
+  primaryUrl: string,
+  promptUsed: string | undefined,
+  baseOptions: VisualCreative["options"] | undefined
+): NonNullable<VisualCreative["options"]> {
+  const nonStudio = (baseOptions || []).filter(
+    (opt) => opt.imageUrl && opt.imageUrl !== primaryUrl && opt.style !== "studio"
+  );
+  const cleanOptions =
+    nonStudio.length >= 3
+      ? nonStudio
+      : (baseOptions || []).filter((opt) => opt.imageUrl && opt.imageUrl !== primaryUrl);
+  if (!primaryUrl) {
+    return (baseOptions || []) as NonNullable<VisualCreative["options"]>;
+  }
+  const primaryOption = {
+    id: `${assetId}-primary`,
+    label: primaryUrl.includes("/api/campaigns/") ? "AI Studio Render" : "Studio Monolith",
+    style: "studio" as const,
+    imageUrl: primaryUrl,
+    description: promptUsed || "Tailored commercial campaign render aligned to brief",
+    lighting: "Dual-axis commercial studio lighting calibrated to palette",
+    composition: "Hero framing tailored to campaign placement and aspect ratio",
+  };
+  return [primaryOption, ...cleanOptions].slice(0, 4);
+}
+
+export function adaptBackendCampaignToAssets(
   backend: BackendCampaignResponse,
   brief: CampaignBrief,
   apiBase: string
@@ -308,29 +336,65 @@ function adaptBackendCampaignToAssets(
     };
   });
 
+  const platformCopies = copy?.platform_copies ?? [];
   const creatives: VisualCreative[] =
     rawImageAssets.length > 0
       ? rawImageAssets.map((asset, idx) => {
+        const assetId = asset.asset_id || `${backend.campaign_id}-vis-${idx + 1}`;
         const resolvedUrl = asset.asset_url.startsWith("http")
           ? asset.asset_url
           : `${apiBase}${asset.asset_url.startsWith("/") ? "" : "/"}${asset.asset_url}`;
         const platform = formatPlatformLabel(asset.platform);
         const fallbackCreative = fallback.creatives[idx % fallback.creatives.length];
+        const matchedCopy =
+          platformCopies.find((pc) => formatPlatformLabel(pc.platform) === platform) ??
+          (platformCopies.length > 0
+            ? platformCopies[idx % platformCopies.length]
+            : undefined);
+        const copyCta = matchedCopy?.call_to_action?.trim();
+        const shortCta =
+          copyCta && copyCta.length <= 28
+            ? `${copyCta.replace(/[→]+$/, "").trim().toUpperCase()} →`
+            : undefined;
+        const rawAssetExtra = asset as {
+          options?: VisualCreative["options"];
+          headline?: string;
+          tagline?: string;
+          badge?: string;
+          ctaText?: string;
+          features?: string[];
+          posterTheme?: VisualCreative["posterTheme"];
+        };
+        const mergedOptions = buildVisualOptionsWithPrimary(
+          assetId,
+          resolvedUrl,
+          asset.prompt_used,
+          rawAssetExtra.options || fallbackCreative?.options
+        );
         return {
-          id: asset.asset_id || `${backend.campaign_id}-vis-${idx + 1}`,
+          id: assetId,
           title: asset.title,
           subtitle: `${platform} Concept · Persisted Campaign Asset`,
           format: `${asset.aspect_ratio || "1:1"} Studio Render`,
           aspectRatio: normalizeAspect(asset.aspect_ratio),
           platform,
           imageUrl: resolvedUrl,
-          options: (asset as { options?: VisualCreative["options"] }).options || fallbackCreative?.options,
-          headline: (asset as { headline?: string }).headline || fallbackCreative?.headline,
-          tagline: (asset as { tagline?: string }).tagline || fallbackCreative?.tagline,
-          badge: (asset as { badge?: string }).badge || fallbackCreative?.badge,
-          ctaText: (asset as { ctaText?: string }).ctaText || fallbackCreative?.ctaText,
-          features: (asset as { features?: string[] }).features || fallbackCreative?.features,
-          posterTheme: (asset as { posterTheme?: VisualCreative["posterTheme"] }).posterTheme || fallbackCreative?.posterTheme || "billboard",
+          options: mergedOptions,
+          headline:
+            rawAssetExtra.headline ||
+            matchedCopy?.headline ||
+            fallbackCreative?.headline,
+          tagline:
+            rawAssetExtra.tagline ||
+            copy?.campaign_tagline ||
+            fallbackCreative?.tagline,
+          badge: rawAssetExtra.badge || fallbackCreative?.badge,
+          ctaText: rawAssetExtra.ctaText || shortCta || fallbackCreative?.ctaText,
+          features: rawAssetExtra.features || fallbackCreative?.features,
+          posterTheme:
+            rawAssetExtra.posterTheme ||
+            fallbackCreative?.posterTheme ||
+            "billboard",
           lighting:
             fallbackCreative?.lighting ??
             "Studio dual-axis rim lighting",
@@ -908,7 +972,12 @@ export function launchCampaignSession(
                 aspectRatio: normalizeAspect(rawAsset.aspect_ratio),
                 platform,
                 imageUrl: resolvedUrl,
-                options: getProductVisualOptions(brief, campaignId),
+                options: buildVisualOptionsWithPrimary(
+                  rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
+                  resolvedUrl,
+                  rawAsset.prompt_used,
+                  getProductVisualOptions(brief, campaignId)
+                ),
                 headline: posterMeta.headlines[idx % posterMeta.headlines.length],
                 tagline: posterMeta.tagline,
                 badge: posterMeta.badge,

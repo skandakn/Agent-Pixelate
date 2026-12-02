@@ -411,3 +411,88 @@ def test_five_sponsor_apis_lyzr_agent37_finch_adal_and_band(tmp_path: Path) -> N
         gov_resp = client.get("/api/band/governance-report")
         assert gov_resp.status_code == 200
         assert gov_resp.json()["total_campaigns"] >= 1
+
+
+def test_category_classifier_avoids_substring_collisions_and_gemini_image_contract(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Verify word-boundary product classification (AetherFlow AI -> saas_software) and Gemini generateContent image parsing."""
+    import base64
+    from orchestrator.band_client import BandAdapter
+    from orchestrator.event_bus import AsyncEventBus
+    from orchestrator.storage import CampaignStore
+    from orchestrator.workflow import CampaignCoordinator, _detect_product_category
+
+    assert (
+        _detect_product_category(
+            "AetherFlow AI",
+            "Autonomous agentic workflow engine for engineering teams. Dispatches multi-agent PR reviews, verifies WCAG, syncs repos.",
+        )
+        == "saas_software"
+    )
+    assert (
+        _detect_product_category(
+            "Solafide Ambient Hub",
+            "Machined aluminum smart climate and ambient lighting orchestrator with matte OLED voice dial.",
+        )
+        == "smart_home"
+    )
+    assert (
+        _detect_product_category(
+            "Veloce Carbon Strider",
+            "Featherlight carbon-plate marathon racing shoes with supercritical foam.",
+        )
+        == "footwear_apparel"
+    )
+    assert _detect_product_category("Aether Pods Pro", "Neural acoustic earbuds") == "audio_earbuds"
+
+    # Exercise live Gemini native generateContent image contract via mock AsyncClient
+    png_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode("ascii")
+    recorded_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = ""
+
+        def json(self) -> dict:
+            return self._payload
+
+    class _FakeAsyncClient:
+        async def post(self, url: str, **kwargs):
+            recorded_urls.append(url)
+            return _FakeResp(
+                200,
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"text": "Generated."},
+                                    {"inlineData": {"mimeType": "image/png", "data": png_b64}},
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+
+    import asyncio
+
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    settings = Settings(campaign_data_dir=str(tmp_path), gemini_api_key="test_gemini_key")
+    store = CampaignStore(tmp_path)
+    bus = AsyncEventBus()
+    band = BandAdapter(settings=settings, event_bus=bus, store=store)
+    coord = CampaignCoordinator(settings=settings, store=store, event_bus=bus, band=band)
+    coord._http = _FakeAsyncClient()  # type: ignore[assignment]
+
+    result = asyncio.run(
+        coord._gemini_generate_image("Dark SaaS architecture dashboard", aspect_ratio="16:9")
+    )
+    assert result is not None
+    raw_bytes, mime = result
+    assert mime == "image/png"
+    assert raw_bytes.startswith(b"\x89PNG")
+    assert any(":generateContent" in u and "gemini-2.5-flash-image" in u for u in recorded_urls)

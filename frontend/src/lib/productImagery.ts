@@ -56,7 +56,20 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   audio_earbuds: {
-    keywords: ["earbud", "audio", "noise", "headphone", "sound", "acoustic", "pod", "music", "aether"],
+    keywords: [
+      "earbud",
+      "earbuds",
+      "audio",
+      "noise",
+      "noise-canceling",
+      "headphone",
+      "headphones",
+      "sound",
+      "acoustic",
+      "pods",
+      "earpods",
+      "music",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -130,7 +143,18 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   wearable_tech: {
-    keywords: ["watch", "ring", "wearable", "biometric", "tracker", "fitness", "smartwatch", "sensor", "oled"],
+    keywords: [
+      "smartwatch",
+      "wearable",
+      "wearables",
+      "biometric",
+      "biometrics",
+      "fitness ring",
+      "smart ring",
+      "watch",
+      "heart rate",
+      "tracker",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -167,7 +191,21 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   skincare_beauty: {
-    keywords: ["serum", "cream", "skin", "cosmetic", "perfume", "beauty", "fragrance", "glow", "lotion", "wellness"],
+    keywords: [
+      "serum",
+      "cream",
+      "skin",
+      "skincare",
+      "cosmetic",
+      "perfume",
+      "beauty",
+      "fragrance",
+      "lotion",
+      "wellness",
+      "elixir",
+      "botanical",
+      "flacons",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -241,7 +279,22 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   footwear_apparel: {
-    keywords: ["shoe", "sneaker", "footwear", "apparel", "jacket", "hoodie", "clothing", "wear", "outfit"],
+    keywords: [
+      "shoe",
+      "shoes",
+      "sneaker",
+      "sneakers",
+      "footwear",
+      "apparel",
+      "jacket",
+      "hoodie",
+      "clothing",
+      "outfit",
+      "marathon",
+      "strider",
+      "runner",
+      "runners",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -314,8 +367,77 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       },
     ],
   },
+  smart_home: {
+    keywords: [
+      "smart home",
+      "ambient hub",
+      "climate",
+      "lighting",
+      "thermostat",
+      "voice dial",
+      "home automation",
+      "interior",
+      "smart hub",
+    ],
+    options: [
+      {
+        label: "Studio Monolith",
+        style: "studio",
+        imageUrl: "https://images.unsplash.com/photo-1558002038-1055907df827?auto=format&fit=crop&w=1400&q=85",
+        description: "Precision machined ambient smart home orchestrator resting in minimalist architectural space.",
+        lighting: "Soft architectural daylight balanced with warm tungsten perimeter glow",
+        composition: "Minimalist centered hardware elevation with generous negative breathing room",
+      },
+      {
+        label: "Lifestyle In-Situ",
+        style: "lifestyle",
+        imageUrl: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1400&q=85",
+        description: "Smart ambient control hub integrated into serene modern living and studio environment.",
+        lighting: "Warm ambient architectural lighting across natural stone and timber",
+        composition: "Rule-of-thirds interior storytelling highlighting spatial calm",
+      },
+      {
+        label: "Macro Craftsmanship",
+        style: "macro",
+        imageUrl: "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1400&q=85",
+        description: "Extreme close-up on bead-blasted anodized aluminum housing and recessed OLED telemetry ring.",
+        lighting: "Precision directional key light tracing chamfered metallic edges",
+        composition: "45-degree macro angle celebrating quiet industrial craft",
+      },
+      {
+        label: "Dark Editorial",
+        style: "editorial",
+        imageUrl: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1400&q=85",
+        description: "Dark-mode ambient hardware privacy mesh visualization with edge-AI status pulse.",
+        lighting: "Moody studio rim light against obsidian slate surface",
+        composition: "Asymmetric editorial hero framing engineered for architecture buyers",
+      },
+    ],
+  },
   saas_software: {
-    keywords: ["ai", "software", "app", "saas", "platform", "cloud", "dashboard", "analytics", "data", "tool", "workflow", "copilot", "developer", "api"],
+    keywords: [
+      "saas",
+      "software",
+      "devtools",
+      "devtool",
+      "workflow",
+      "agentic",
+      "agent",
+      "agents",
+      "repo",
+      "repos",
+      "github",
+      "wcag",
+      "cloud",
+      "platform",
+      "dashboard",
+      "analytics",
+      "developer",
+      "engineering",
+      "api",
+      "copilot",
+      "ai",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -352,7 +474,21 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   automotive_mobility: {
-    keywords: ["drone", "bike", "bicycle", "cycle", "vehicle", "scooter", "motor", "ev", "mobility", "aerospace", "carbon", "veloce"],
+    keywords: [
+      "drone",
+      "bike",
+      "bicycle",
+      "ebike",
+      "cycle",
+      "vehicle",
+      "scooter",
+      "motor",
+      "motorcycle",
+      "ev",
+      "mobility",
+      "automotive",
+      "car",
+    ],
     options: [
       {
         label: "Studio Monolith",
@@ -394,8 +530,8 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Studio Monolith",
         style: "studio",
-        imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1400&q=85",
-        description: "Premium product packshot resting on dark pedestal with sculpted rim light.",
+        imageUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1400&q=85",
+        description: "Sculptural product studio centerpiece resting on dark slate with dual-axis rim light.",
         lighting: "Dual softbox studio rim with deep obsidian ground contrast",
         composition: "Centered product isolation with 20% negative breathing space",
       },
@@ -410,7 +546,7 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Macro Craftsmanship",
         style: "macro",
-        imageUrl: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1400&q=85",
+        imageUrl: "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1400&q=85",
         description: "Tactile close-up highlighting premium material textures and fine tolerances.",
         lighting: "Precision micro-spotlight illuminating micro-texture details",
         composition: "Tight 45° macro crop celebrating craftsmanship and finish",
@@ -427,14 +563,39 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
   },
 };
 
+function matchesKeyword(haystack: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(haystack);
+}
+
+/**
+ * Score all product archetypes using whole-word regex matching (weighting product
+ * name matches higher than description words) to prevent false substring hits.
+ */
 export function detectProductCategory(brief?: CampaignBrief): string {
-  const haystack = `${brief?.productName || ""} ${brief?.productDescription || ""}`.toLowerCase();
+  const name = (brief?.productName || "").toLowerCase();
+  const desc = (brief?.productDescription || "").toLowerCase();
+  if (!name.trim() && !desc.trim()) return "general_luxury";
+
+  let bestCategory = "general_luxury";
+  let bestScore = 0;
+
   for (const [category, template] of Object.entries(CATEGORY_TEMPLATES)) {
-    if (template.keywords.some((kw) => haystack.includes(kw))) {
-      return category;
+    if (template.keywords.length === 0) continue;
+    let score = 0;
+    for (const kw of template.keywords) {
+      if (matchesKeyword(name, kw)) {
+        score += 3;
+      } else if (matchesKeyword(desc, kw)) {
+        score += 1;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestCategory = category;
     }
   }
-  return "general_luxury";
+  return bestCategory;
 }
 
 export function getProductVisualOptions(
@@ -592,15 +753,76 @@ const POSTER_METADATA_BY_CATEGORY: Record<string, Omit<PosterMetadata, "headline
     ],
     ctaText: "BUILD YOUR RIG →",
   },
+  smart_home: {
+    headlines: [
+      "ARCHITECTURAL CALM ON COMMAND.",
+      "PRIVACY-FIRST AMBIENT INTELLIGENCE.",
+      "MACHINED PRECISION FOR MODERN LIVING.",
+    ],
+    badge: "AMBIENT ARCHITECTURE // GEN 01",
+    tagline: "Machined aluminum climate and ambient lighting orchestrator with local privacy mesh.",
+    features: [
+      "EDGE-AI VOICE DIAL",
+      "LOCAL PRIVACY MESH",
+      "MATTE OLED STATUS LENS",
+      "ADAPTIVE CLIMATE SYNC",
+    ],
+    ctaText: "EXPLORE SYSTEM →",
+  },
+  saas_software: {
+    headlines: [
+      "AUTONOMOUS WORKFLOWS. ZERO DRIFT.",
+      "SHIP WITH MULTI-AGENT VELOCITY.",
+      "ENGINEERED FOR ENTERPRISE SCALE.",
+    ],
+    badge: "AI WORKFLOWS // ENTERPRISE READY",
+    tagline: "Autonomous multi-agent workflow engine built for high-velocity engineering teams.",
+    features: [
+      "MULTI-AGENT PR REVIEWS",
+      "WCAG ACCESSIBILITY VERIFIED",
+      "ZERO-DRIFT REPO DOC SYNC",
+      "ENTERPRISE TELEMETRY",
+    ],
+    ctaText: "DEPLOY WORKFLOW →",
+  },
+  automotive_mobility: {
+    headlines: [
+      "AERODYNAMIC MOTION. ZERO EMISSIONS.",
+      "ENGINEERED FOR PURE VELOCITY.",
+      "NEXT-GEN COMPOSITE MOBILITY.",
+    ],
+    badge: "PERFORMANCE MOBILITY // EDITION 01",
+    tagline: "Featherlight composite mobility engineered for effortless speed and range.",
+    features: [
+      "AEROSPACE CHASSIS GEOMETRY",
+      "PRECISION TORQUE RESPONSE",
+      "ALL-WEATHER GRIP CONTROL",
+      "EXTENDED RANGE BATTERY",
+    ],
+    ctaText: "RESERVE BUILD →",
+  },
 };
+
+function summarizeBriefDescription(description?: string): string {
+  const clean = (description || "").trim();
+  if (!clean) return "";
+  if (clean.length <= 125) return clean;
+  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+  if (firstSentence.length <= 125) return firstSentence;
+  return `${clean.slice(0, 120).trimEnd()}...`;
+}
 
 export function getPosterMetadataForBrief(brief: CampaignBrief): PosterMetadata {
   const category = detectProductCategory(brief);
   const found = POSTER_METADATA_BY_CATEGORY[category];
   const prod = brief.productName.trim() || "Product";
+  const briefTagline = summarizeBriefDescription(brief.productDescription);
 
   if (found) {
-    return found;
+    return {
+      ...found,
+      tagline: briefTagline || found.tagline,
+    };
   }
 
   return {
@@ -610,7 +832,7 @@ export function getPosterMetadataForBrief(brief: CampaignBrief): PosterMetadata 
       "BUILT TO STAND OUT EVERYWHERE.",
     ],
     badge: `LIMITED EDITION // ${brief.brandTone.toUpperCase()}`,
-    tagline: brief.productDescription.slice(0, 80) + (brief.productDescription.length > 80 ? "..." : ""),
+    tagline: briefTagline || `${prod} — tailored for ${brief.targetAudience || "modern buyers"}.`,
     features: [
       "COMMERCIAL CRAFTSMANSHIP",
       "INNOVATIVE ENGINEERING",

@@ -80,6 +80,148 @@ PLATFORM_ASPECT_RATIOS: dict[str, tuple[str, int, int]] = {
 DEFAULT_PALETTE = ["#09090B", "#8B5CF6", "#06B6D4", "#272736", "#F8FAFC"]
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
+_PRODUCT_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "hydration_bottle": (
+        "bottle", "hydro", "water", "flask", "tumbler", "drinkware", "hydration", "titanium",
+    ),
+    "audio_earbuds": (
+        "earbud", "earbuds", "audio", "noise", "noise-canceling", "headphone", "headphones",
+        "sound", "acoustic", "pods", "earpods", "music",
+    ),
+    "matcha_tea": (
+        "matcha", "tea", "kyoto", "ceremonial", "kuroha", "whisk", "chasen", "chawan",
+    ),
+    "wearable_tech": (
+        "smartwatch", "wearable", "wearables", "biometric", "biometrics",
+        "fitness ring", "smart ring", "watch", "heart rate", "tracker",
+    ),
+    "skincare_beauty": (
+        "serum", "cream", "skin", "skincare", "cosmetic", "perfume",
+        "beauty", "fragrance", "lotion", "elixir", "botanical", "flacons",
+    ),
+    "coffee_beverage": (
+        "coffee", "espresso", "roast", "beans", "brew", "cafe", "latte", "barista",
+    ),
+    "footwear_apparel": (
+        "shoe", "shoes", "sneaker", "sneakers", "footwear", "apparel",
+        "jacket", "hoodie", "marathon", "strider", "runner", "runners",
+    ),
+    "smart_home": (
+        "smart home", "ambient hub", "climate", "lighting", "thermostat",
+        "voice dial", "home automation", "interior", "smart hub",
+    ),
+    "tech_hardware": (
+        "keyboard", "mouse", "laptop", "computer", "desk", "monitor", "gadget", "charger", "hardware",
+    ),
+    "saas_software": (
+        "saas", "software", "devtools", "devtool", "workflow", "agentic", "agent", "agents",
+        "repo", "repos", "github", "wcag", "cloud", "platform", "dashboard", "analytics",
+        "developer", "engineering", "api", "copilot", "ai",
+    ),
+    "automotive_mobility": (
+        "drone", "bike", "bicycle", "ebike", "cycle", "vehicle",
+        "scooter", "motor", "motorcycle", "ev", "mobility", "automotive", "car",
+    ),
+}
+
+_PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
+    "hydration_bottle": [
+        "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80&sat=-20&con=15",
+        "https://images.unsplash.com/photo-1589365278144-c9e705f843ba?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "audio_earbuds": [
+        "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "matcha_tea": [
+        "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1515823662273-ad9525e58846?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1582793988951-9aed5509eb97?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "wearable_tech": [
+        "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "skincare_beauty": [
+        "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1571781926291-c477ebfd024b?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "coffee_beverage": [
+        "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "footwear_apparel": [
+        "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1515955656352-a1fa3ffcd111?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "smart_home": [
+        "https://images.unsplash.com/photo-1558002038-1055907df827?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "tech_hardware": [
+        "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "saas_software": [
+        "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1504868584819-f8e8b4b6d7e3?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "automotive_mobility": [
+        "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1532298229144-0ec0c57515c7?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1511919884226-fd3cad34687c?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "general_luxury": [
+        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
+    ],
+}
+
+
+def _detect_product_category(product_name: str, product_description: str) -> str:
+    """Classify product category via whole-word scoring to avoid substring collisions."""
+    name_l = (product_name or "").lower()
+    desc_l = (product_description or "").lower()
+    if not name_l.strip() and not desc_l.strip():
+        return "general_luxury"
+
+    best_category = "general_luxury"
+    best_score = 0
+    for category, keywords in _PRODUCT_CATEGORY_KEYWORDS.items():
+        score = 0
+        for kw in keywords:
+            pat = re.compile(rf"\b{re.escape(kw)}\b", re.IGNORECASE)
+            if pat.search(name_l):
+                score += 3
+            elif pat.search(desc_l):
+                score += 1
+        if score > best_score:
+            best_score = score
+            best_category = category
+    return best_category
+
 
 def _normalize_palette_hexes(
     user_hints: list[str] | None, gemini_hints: list[str] | None = None
@@ -960,7 +1102,6 @@ class CampaignCoordinator:
             pass
 
         report = self.band.critic_engine.evaluate(campaign, memories)
-        self.band.set_critic_report(campaign_id, report)
 
         # Tune AdaL Optimizer parameter from humanizer + critic scorecard
         human_issues: list[str] = []
@@ -1072,6 +1213,7 @@ class CampaignCoordinator:
             },
             trigger_mentions=False,
         )
+        self.band.set_critic_report(campaign_id, report)
         return report
 
     async def promote_memory_to_brand(
@@ -1543,49 +1685,61 @@ class CampaignCoordinator:
         )
 
     async def _gemini_generate_json(self, prompt: str) -> dict[str, Any] | None:
-        """Call Gemini REST API for structured JSON output when `GEMINI_API_KEY` is configured."""
+        """Call Gemini REST API for structured JSON output with safe model fallback."""
         api_key = self.settings.gemini_api_key
         if not api_key or os.environ.get("PYTEST_CURRENT_TEST") or self._http is None:
             return None
 
-        model = os.environ.get("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        try:
-            resp = await self._http.post(
-                url,
-                params={"key": api_key},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {
-                        "temperature": 0.65,
-                        "maxOutputTokens": 900,
-                        "responseMimeType": "application/json",
-                    },
-                },
-                timeout=8.0,
-            )
-            if resp.status_code >= 400:
-                logger.warning("Gemini JSON call (%s) HTTP %s: %s", model, resp.status_code, resp.text[:200])
-                return None
-            data = resp.json()
-            parts = (
-                data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [])
-            )
-            text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
-            if text.startswith("```"):
-                text = text.strip("`")
-                if text.startswith("json"):
-                    text = text[4:].strip()
-            parsed = json.loads(text)
-            return parsed if isinstance(parsed, dict) else None
-        except Exception as exc:
-            logger.warning("Gemini JSON generation failed (%s); falling back cleanly.", exc)
-            return None
+        primary_model = os.environ.get("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        candidate_models = list(dict.fromkeys([primary_model, "gemini-2.5-flash"]))
 
-    async def _gemini_generate_image(self, prompt: str, max_retries: int = 2) -> tuple[bytes, str] | None:
-        """Generate a real campaign visual via Gemini Nano Banana with retry logic."""
+        for model in candidate_models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            try:
+                resp = await self._http.post(
+                    url,
+                    params={"key": api_key},
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0.65,
+                            "maxOutputTokens": 1100,
+                            "responseMimeType": "application/json",
+                        },
+                    },
+                    timeout=10.0,
+                )
+                if resp.status_code in (400, 404):
+                    logger.warning(
+                        "Gemini JSON model %s unavailable (HTTP %s); trying next candidate.",
+                        model,
+                        resp.status_code,
+                    )
+                    continue
+                if resp.status_code >= 400:
+                    logger.warning("Gemini JSON call (%s) HTTP %s: %s", model, resp.status_code, resp.text[:200])
+                    return None
+                data = resp.json()
+                parts = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [])
+                )
+                text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+                if text.startswith("```"):
+                    text = text.strip("`")
+                    if text.startswith("json"):
+                        text = text[4:].strip()
+                parsed = json.loads(text)
+                return parsed if isinstance(parsed, dict) else None
+            except Exception as exc:
+                logger.warning("Gemini JSON generation failed (%s on %s); falling back cleanly.", exc, model)
+        return None
+
+    async def _gemini_generate_image(
+        self, prompt: str, aspect_ratio: str = "1:1", max_retries: int = 2
+    ) -> tuple[bytes, str] | None:
+        """Generate a custom campaign visual via Gemini native generateContent image models."""
         api_key = self.settings.gemini_api_key
         if (
             not api_key
@@ -1595,149 +1749,122 @@ class CampaignCoordinator:
         ):
             return None
 
-        # Use modern Nano Banana 2 API (Imagen is deprecated)
-        model = "gemini-nano-banana-2.1"  # Latest Nano Banana model
-        url = "https://generativelanguage.googleapis.com/v1beta/interactions"
-        
-        for attempt in range(max_retries):
-            try:
-                resp = await self._http.post(
-                    url,
-                    headers={
-                        "x-goog-api-key": api_key,
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": model,
-                        "input": [{"type": "text", "text": prompt}],
-                    },
-                    timeout=20.0,  # Increased timeout for image generation
-                )
-                
-                if resp.status_code == 200:
-                    data = resp.json()
-                    # Extract base64 image from response
-                    outputs = data.get("outputs", [])
-                    for output in outputs:
-                        if output.get("type") == "image" and output.get("image"):
-                            img_data = output["image"].get("data") or output["image"].get("inline_data", {}).get("data")
-                            if img_data:
-                                raw_bytes = base64.b64decode(img_data)
-                                mime = output["image"].get("mime_type") or "image/png"
-                                logger.info("✅ Generated %d KB image via Gemini Nano Banana (attempt %d)", len(raw_bytes) // 1024, attempt + 1)
-                                return raw_bytes, mime
-                    
-                    logger.warning("⚠️  Nano Banana response OK but no image data found (attempt %d): %s", attempt + 1, str(data)[:200])
-                
-                elif resp.status_code == 429:
-                    # Rate limit - wait and retry
-                    wait_time = 2 ** attempt  # Exponential backoff: 1s, 2s, 4s
-                    logger.warning("⏱️  Nano Banana rate limit (429), retrying in %ds... (attempt %d/%d)", wait_time, attempt + 1, max_retries)
-                    if attempt < max_retries - 1:
-                        await asyncio.sleep(wait_time)
-                        continue
-                    else:
-                        logger.error("❌ Nano Banana rate limit exceeded after %d retries", max_retries)
+        configured_model = (
+            os.environ.get("GEMINI_IMAGE_MODEL")
+            or self.settings.gemini_image_model
+            or ""
+        ).strip()
+        candidate_models: list[str] = []
+        if configured_model and configured_model not in {
+            "imagen-3.0-generate-002",
+            "gemini-nano-banana-2.1",
+        }:
+            candidate_models.append(configured_model)
+        for fallback_model in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
+            if fallback_model not in candidate_models:
+                candidate_models.append(fallback_model)
+
+        supported_aspect = aspect_ratio if aspect_ratio in {"1:1", "4:5", "9:16", "16:9", "3:4", "4:3"} else "1:1"
+
+        for model in candidate_models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            for attempt in range(max_retries):
+                try:
+                    resp = await self._http.post(
+                        url,
+                        params={"key": api_key},
+                        headers={"Content-Type": "application/json"},
+                        json={
+                            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                            "generationConfig": {
+                                "responseModalities": ["TEXT", "IMAGE"],
+                                "imageConfig": {"aspectRatio": supported_aspect},
+                            },
+                        },
+                        timeout=25.0,
+                    )
+
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        for cand in data.get("candidates", []):
+                            parts = cand.get("content", {}).get("parts", [])
+                            for part in parts:
+                                inline = part.get("inlineData") or part.get("inline_data")
+                                if isinstance(inline, dict) and inline.get("data"):
+                                    raw_bytes = base64.b64decode(inline["data"])
+                                    mime = inline.get("mimeType") or inline.get("mime_type") or "image/png"
+                                    logger.info(
+                                        "Generated %d KB image via %s (attempt %d)",
+                                        len(raw_bytes) // 1024,
+                                        model,
+                                        attempt + 1,
+                                    )
+                                    return raw_bytes, mime
+                        logger.warning(
+                            "Gemini image response OK on %s but missing inlineData (attempt %d)",
+                            model,
+                            attempt + 1,
+                        )
+                        break
+
+                    if resp.status_code == 429:
+                        wait_time = 2**attempt
+                        logger.warning(
+                            "Gemini image rate limit (429) on %s, retrying in %ds (%d/%d)",
+                            model,
+                            wait_time,
+                            attempt + 1,
+                            max_retries,
+                        )
+                        if attempt < max_retries - 1:
+                            await asyncio.sleep(wait_time)
+                            continue
+                        break
+
+                    if resp.status_code in (401, 403):
+                        logger.error(
+                            "Gemini image permission/auth rejected (HTTP %s on %s): %s - DISABLING",
+                            resp.status_code,
+                            model,
+                            resp.text[:200],
+                        )
+                        self._gemini_image_disabled = True
                         return None
-                
-                elif resp.status_code in (400, 403, 404):
-                    logger.error("❌ Nano Banana model unavailable (HTTP %s): %s - PERMANENTLY DISABLING", resp.status_code, resp.text[:200])
-                    self._gemini_image_disabled = True
-                    return None
-                
-                else:
-                    logger.warning("⚠️  Nano Banana HTTP %s (attempt %d/%d): %s", resp.status_code, attempt + 1, max_retries, resp.text[:200])
+
+                    if resp.status_code in (400, 404):
+                        logger.warning(
+                            "Gemini image model %s unavailable (HTTP %s): %s; trying next candidate.",
+                            model,
+                            resp.status_code,
+                            resp.text[:160],
+                        )
+                        break
+
+                    logger.warning(
+                        "Gemini image HTTP %s on %s (attempt %d/%d): %s",
+                        resp.status_code,
+                        model,
+                        attempt + 1,
+                        max_retries,
+                        resp.text[:200],
+                    )
                     if attempt < max_retries - 1:
                         await asyncio.sleep(1)
                         continue
-                    else:
-                        return None
-            
-            except asyncio.TimeoutError:
-                logger.warning("⏱️  Nano Banana timeout (attempt %d/%d)", attempt + 1, max_retries)
-                if attempt < max_retries - 1:
-                    continue
-                else:
-                    return None
-            
-            except Exception as exc:
-                logger.warning("❌ Nano Banana generation failed (attempt %d/%d): %s", attempt + 1, max_retries, exc)
-                if attempt < max_retries - 1:
-                    continue
-                else:
-                    return None
-        
-        logger.error("❌ All Nano Banana retry attempts exhausted")
+                except asyncio.TimeoutError:
+                    logger.warning("Gemini image timeout on %s (attempt %d/%d)", model, attempt + 1, max_retries)
+                except Exception as exc:
+                    logger.warning("Gemini image generation failed on %s: %s", model, exc)
+
+        logger.warning("All Gemini native image candidates unavailable; using category-matched studio fallback.")
         return None
 
     def _get_product_photo_url(
         self, product_name: str, product_description: str, idx: int
     ) -> str:
         """Resolve a direct CDN URL for commercial product photography."""
-        haystack = f"{product_name} {product_description}".lower()
-        if any(k in haystack for k in ("bottle", "hydro", "water", "flask", "tumbler", "drinkware", "hydration")):
-            urls = [
-                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80&sat=-20&con=15",
-                "https://images.unsplash.com/photo-1589365278144-c9e705f843ba?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("earbud", "audio", "noise", "headphone", "sound", "acoustic", "pod", "aether")):
-            urls = [
-                "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("matcha", "tea", "kyoto", "ceremonial", "kuroha", "whisk", "chasen")):
-            urls = [
-                "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1515823662273-ad9525e58846?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1582793988951-9aed5509eb97?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("watch", "ring", "wearable", "biometric", "tracker", "smartwatch")):
-            urls = [
-                "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("serum", "cream", "skin", "cosmetic", "perfume", "beauty", "fragrance")):
-            urls = [
-                "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1571781926291-c477ebfd024b?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("coffee", "espresso", "roast", "beans", "brew", "cafe")):
-            urls = [
-                "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("shoe", "sneaker", "footwear", "apparel", "jacket", "hoodie")):
-            urls = [
-                "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1515955656352-a1fa3ffcd111?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("keyboard", "mouse", "laptop", "computer", "desk", "monitor")):
-            urls = [
-                "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1200&q=80",
-            ]
-        else:
-            urls = [
-                "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
-            ]
+        category = _detect_product_category(product_name, product_description)
+        urls = _PRODUCT_PHOTO_POOLS.get(category, _PRODUCT_PHOTO_POOLS["general_luxury"])
         return urls[idx % len(urls)]
 
     async def _get_product_photo_bytes(
@@ -1747,72 +1874,7 @@ class CampaignCoordinator:
         if os.environ.get("PYTEST_CURRENT_TEST") or self._http is None:
             return None
 
-        haystack = f"{product_name} {product_description}".lower()
-        if any(k in haystack for k in ("bottle", "hydro", "water", "flask", "tumbler", "drinkware", "hydration")):
-            urls = [
-                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1200&q=80&sat=-20&con=15",
-                "https://images.unsplash.com/photo-1589365278144-c9e705f843ba?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("earbud", "audio", "noise", "headphone", "sound", "acoustic", "pod", "aether")):
-            urls = [
-                "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("matcha", "tea", "kyoto", "ceremonial", "kuroha", "whisk", "chasen")):
-            urls = [
-                "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1515823662273-ad9525e58846?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1582793988951-9aed5509eb97?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("watch", "ring", "wearable", "biometric", "tracker", "smartwatch")):
-            urls = [
-                "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("serum", "cream", "skin", "cosmetic", "perfume", "beauty", "fragrance")):
-            urls = [
-                "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1571781926291-c477ebfd024b?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("coffee", "espresso", "roast", "beans", "brew", "cafe")):
-            urls = [
-                "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1517256064527-09c73fc73e38?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("shoe", "sneaker", "footwear", "apparel", "jacket", "hoodie")):
-            urls = [
-                "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1515955656352-a1fa3ffcd111?auto=format&fit=crop&w=1200&q=80",
-            ]
-        elif any(k in haystack for k in ("keyboard", "mouse", "laptop", "computer", "desk", "monitor")):
-            urls = [
-                "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1595225476474-87563907a212?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1200&q=80",
-            ]
-        else:
-            urls = [
-                "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1510519138197-06b8628cbf47?auto=format&fit=crop&w=1200&q=80",
-            ]
-
-        target_url = urls[idx % len(urls)]
+        target_url = self._get_product_photo_url(product_name, product_description, idx)
         try:
             resp = await self._http.get(
                 target_url,
@@ -1896,12 +1958,18 @@ class CampaignCoordinator:
             )[:3800]
             asset_id = f"asset_{idx + 1}_{uuid4().hex[:6]}"
 
-            # Try real Gemini Nano Banana generation first when GEMINI_API_KEY is active
-            img_result = await self._gemini_generate_image(prompt_used, max_retries=2)
+            # Try real Gemini native image generation first when GEMINI_API_KEY is active
+            img_result = await self._gemini_generate_image(
+                prompt_used, aspect_ratio=aspect, max_retries=2
+            )
             used_ai = img_result is not None
-            
+
             if img_result is None:
-                logger.warning("⚠️  Concept %d: Nano Banana failed, trying Unsplash fallback for '%s'", idx + 1, req.product_description[:50])
+                logger.warning(
+                    "Concept %d: Gemini image unavailable, fetching category-matched photo for '%s'",
+                    idx + 1,
+                    req.product_description[:50],
+                )
                 img_result = await self._get_product_photo_bytes(
                     req.brand_name, req.product_description, idx
                 )
@@ -2202,9 +2270,15 @@ class CampaignCoordinator:
                 )
             )
 
+        first_sentence = re.split(r"(?<=[.!?])\s+", req.product_description.strip())[0].strip()
+        fallback_tagline = (
+            f"{req.brand_name} — {first_sentence}"
+            if first_sentence and len(first_sentence) <= 95
+            else f"{req.brand_name} — {req.product_description[:95].strip()}"
+        )
         return CopyOutput(
             campaign_id=campaign.campaign_id,
-            campaign_tagline=f"{req.brand_name}: {req.brand_tone.split(',')[0].strip()} by design.",
+            campaign_tagline=fallback_tagline[:290],
             brand_voice_summary=(
                 f"{req.brand_tone} voice tailored to {req.target_audience}, aligned with "
                 f"@visual_pixelate's visual brief."

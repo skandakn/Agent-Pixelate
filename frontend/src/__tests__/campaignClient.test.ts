@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildSimulatedCampaignAssets } from "@/data/presets";
-import { DEMO_PRESETS } from "@/data/presets";
-import { buildSimulatedSponsorTelemetry } from "@/lib/campaignClient";
+import { buildSimulatedCampaignAssets, CUSTOM_STARTER_TEMPLATES, DEMO_PRESETS } from "@/data/presets";
+import {
+  adaptBackendCampaignToAssets,
+  buildSimulatedSponsorTelemetry,
+} from "@/lib/campaignClient";
 
 describe("campaignClient & Asset Builders", () => {
   it("builds comprehensive simulated campaign assets for all presets", () => {
@@ -46,5 +48,62 @@ describe("campaignClient & Asset Builders", () => {
     expect(sim.finchTelemetry.totalSkills).toBeGreaterThanOrEqual(9);
     expect(sim.agent37Status.health.persistentMountPath).toBe("/data/campaigns");
     expect(sim.adalTraces.spanCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps backend AI image first and binds copy_output headlines/taglines onto AetherFlow AI posters", () => {
+    const aetherBrief = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-saas")!.brief;
+    const adapted = adaptBackendCampaignToAssets(
+      {
+        campaign_id: "camp_aether_01",
+        status: "completed",
+        created_at: "2026-12-02T03:00:00Z",
+        visual_output: {
+          creative_direction: "Dark-mode telemetry interface framed for platform architects.",
+          mood_keywords: ["Bold", "Autonomous"],
+          color_palette: ["#09090B", "#8B5CF6", "#06B6D4", "#272736", "#F8FAFC"],
+          typography_direction: "Geometric Display",
+          assets: [
+            {
+              asset_id: "asset_1_abc",
+              title: "AetherFlow AI — Hero Launch Spotlight",
+              platform: "linkedin",
+              aspect_ratio: "16:9",
+              asset_url: "/api/campaigns/camp_aether_01/assets/asset_1_linkedin.png",
+              mime_type: "image/png",
+              prompt_used: "Autonomous AI DevTools dashboard",
+            },
+          ],
+        },
+        copy_output: {
+          campaign_tagline: "12-Second PR Reviews Without Drift.",
+          brand_voice_summary: "Crisp engineering authority",
+          key_messages: ["Automated PR reviews"],
+          platform_copies: [
+            {
+              platform: "linkedin",
+              headline: "Ship 12-Second Agentic PR Reviews",
+              subheadline: "Zero-drift repo docs",
+              body_copy: "AetherFlow AI automates PR reviews and WCAG verification.",
+              call_to_action: "Deploy Workflow",
+              hashtags: ["#AetherFlowAI"],
+            },
+          ],
+        },
+      },
+      aetherBrief,
+      "http://127.0.0.1:8011"
+    );
+
+    expect(adapted.creatives).toHaveLength(1);
+    const hero = adapted.creatives[0];
+    expect(hero.imageUrl).toBe(
+      "http://127.0.0.1:8011/api/campaigns/camp_aether_01/assets/asset_1_linkedin.png"
+    );
+    expect(hero.options?.[0].imageUrl).toBe(hero.imageUrl);
+    expect(hero.options?.[0].label).toBe("AI Studio Render");
+    expect(hero.headline).toBe("Ship 12-Second Agentic PR Reviews");
+    expect(hero.tagline).toBe("12-Second PR Reviews Without Drift.");
+    expect(hero.ctaText).toBe("DEPLOY WORKFLOW →");
+    expect(hero.headline).not.toContain("SILENCE THE CITY");
   });
 });

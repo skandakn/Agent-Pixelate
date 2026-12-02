@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Camera,
   Check,
@@ -155,14 +154,23 @@ export function VisualShowcaseCard({
   const activeOption =
     currentOptions[selectedStyleIndex] ?? currentOptions[0];
 
-  const activeImageUrl = activeOption?.imageUrl || activeCreative?.imageUrl || "";
+  const activeImageUrl =
+    selectedStyleIndex === 0 && activeCreative?.imageUrl
+      ? activeCreative.imageUrl
+      : activeOption?.imageUrl || activeCreative?.imageUrl || "";
+
+  const headlineOptions = useMemo(() => {
+    const unique = new Set<string>();
+    if (activeCreative?.headline) unique.add(activeCreative.headline);
+    for (const h of posterMeta.headlines) unique.add(h);
+    return Array.from(unique).slice(0, 3);
+  }, [activeCreative?.headline, posterMeta.headlines]);
 
   // Dynamic Poster Copy resolution
   const activeHeadline = useMemo(() => {
     if (customHeadline) return customHeadline;
-    if (activeCreative?.headline && selectedHeadlineIndex === 0) return activeCreative.headline;
-    return posterMeta.headlines[selectedHeadlineIndex] ?? posterMeta.headlines[0];
-  }, [customHeadline, activeCreative, posterMeta, selectedHeadlineIndex]);
+    return headlineOptions[selectedHeadlineIndex] ?? headlineOptions[0] ?? posterMeta.headlines[0];
+  }, [customHeadline, headlineOptions, posterMeta.headlines, selectedHeadlineIndex]);
 
   const activeBadge = activeCreative?.badge || posterMeta.badge;
   const activeTagline = activeCreative?.tagline || posterMeta.tagline;
@@ -330,16 +338,50 @@ export function VisualShowcaseCard({
       </div>
 
       <div className="flex flex-1 flex-col gap-4 p-5">
-        {isLoading && creatives.length === 0 && (
-          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2 text-xs text-emerald-800">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-              <span className="font-medium">Streaming creative concepts…</span>
+        {isLoading && creatives.length === 0 ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2 text-xs text-emerald-800">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                <span className="font-medium">
+                  Streaming creative concepts for {brief.productName || "your campaign"}…
+                </span>
+              </div>
+              <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                {brief.brandTone}
+              </span>
+            </div>
+
+            <div className="relative flex aspect-[4/5] max-h-[540px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-black/[0.08] bg-[#0B0C10] p-6 text-white shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="rounded-lg bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
+                  {brief.productName || "CUSTOM CAMPAIGN"}
+                </div>
+                <div className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                  Visual &amp; Copy Synthesis Active
+                </div>
+              </div>
+
+              <div className="my-auto flex flex-col items-center justify-center gap-3 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
+                  <Sparkles className="h-5 w-5 animate-pulse text-emerald-400" />
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  Art-directing custom visuals for {brief.productName || "your brief"}
+                </div>
+                <p className="max-w-md text-xs leading-relaxed text-white/65 line-clamp-3">
+                  {brief.productDescription ||
+                    "Generating product-matched photography, palette tokens, and conversion headlines..."}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-white/55">
+                <span>Audience: {brief.targetAudience || "Target Buyers"}</span>
+                <span>Channels: {brief.platforms.join(", ") || "Multi-Channel"}</span>
+              </div>
             </div>
           </div>
-        )}
-
-        {activeTab === "creatives" && activeCreative ? (
+        ) : activeTab === "creatives" && activeCreative ? (
           <>
             {/* Placement & Ratio Controls Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#FBFBFD] px-3.5 py-2">
@@ -452,18 +494,13 @@ export function VisualShowcaseCard({
 
             {/* Poster Canvas Stage */}
             <div className="relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-2xl border border-black/[0.08] bg-[#09090C] shadow-sm">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${activeCreative.id}-${activeOption?.id || selectedStyleIndex}-${selectedPosterTheme}-${showPosterOverlay}`}
-                  initial={{ opacity: 0, scale: 0.99 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.99 }}
-                  transition={{ duration: 0.25, ease: "easeOut" }}
-                  className={cn(
-                    "relative w-full overflow-hidden transition-all duration-300 select-none",
-                    aspectClass
-                  )}
-                >
+              <div
+                key={`${activeCreative.id}-${activeOption?.id || selectedStyleIndex}-${selectedPosterTheme}-${showPosterOverlay}`}
+                className={cn(
+                  "relative w-full overflow-hidden transition-all duration-200 select-none",
+                  aspectClass
+                )}
+              >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={activeImageUrl}
@@ -626,8 +663,7 @@ export function VisualShowcaseCard({
                       </h4>
                     </div>
                   )}
-                </motion.div>
-              </AnimatePresence>
+              </div>
 
               {/* Carousel Navigation */}
               {displayCreatives.length > 1 && (
@@ -721,7 +757,7 @@ export function VisualShowcaseCard({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {posterMeta.headlines.map((hl, idx) => {
+                {headlineOptions.map((hl, idx) => {
                   const isSelected = selectedHeadlineIndex === idx && !customHeadline;
                   return (
                     <button
