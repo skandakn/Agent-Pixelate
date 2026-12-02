@@ -31,6 +31,12 @@ services:
         value: gemini-2.5-flash-image
       - key: IMAGE_PROVIDER
         value: auto
+      - key: AUTO_RENDER_VIDEO
+        value: "true"
+      - key: VIDEO_PIPELINE_AUTO_PRESET
+        value: social_duo
+      - key: VIDEO_PIPELINE_DEFAULT_FPS
+        value: "20"
       - key: CORS_ORIGINS
         value: https://agent-pixelate.onrender.com
       - key: ORCHESTRATOR_PUBLIC_URL

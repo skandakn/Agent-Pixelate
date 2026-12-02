@@ -200,6 +200,7 @@ interface BackendCampaignResponse {
   transport: string;
   visual_output?: BackendVisualOutput | null;
   copy_output?: BackendCopyOutput | null;
+  video_pipeline?: RawRecord | null;
   error?: string | null;
   created_at?: string;
 }
@@ -693,6 +694,9 @@ export function runSimulatedCampaignStream(
         "Campaign Kit Assembled & Ready to Export",
         `All visual and copy assets synchronized for "${brief.productName}". Ready for clipboard copy or .JSON / .ZIP export.`
       );
+      callbacks.onVideoPipelineUpdate?.(
+        buildSimulatedVideoPipelineRun(campaignId, brief, { preset: "social_duo" })
+      );
       callbacks.onComplete(fullAssets);
     });
   };
@@ -816,9 +820,20 @@ export function launchCampaignSession(
         });
       }
 
+      const pipelineObj =
+        detail.video_pipeline && typeof detail.video_pipeline === "object"
+          ? adaptVideoPipelineRun(detail.video_pipeline, activeApiBase)
+          : null;
+      if (pipelineObj) {
+        callbacks.onVideoPipelineUpdate?.(pipelineObj);
+      }
+
+      const pipelineDone =
+        pipelineObj?.status === "completed" || pipelineObj?.status === "failed";
+
       if (completed) {
         videoPollAttempts += 1;
-        if (adapted.videos.length > 0 || videoPollAttempts >= 8) {
+        if ((adapted.videos.length > 0 && pipelineDone) || videoPollAttempts >= 32) {
           stopPolling();
         }
         return;
@@ -833,10 +848,10 @@ export function launchCampaignSession(
       ) {
         completed = true;
         callbacks.onComplete(adapted);
-        if (adapted.videos.length > 0) {
+        if (adapted.videos.length > 0 && pipelineDone) {
           stopPolling();
         } else {
-          // Keep light background polling briefly until async MP4 finishes
+          // Keep background polling active while the 5-stage Stickman MP4 pipeline completes
           stopPolling();
           pollInterval = setInterval(() => {
             void hydrateFromBackend(campaignId, false);
@@ -956,6 +971,7 @@ export function launchCampaignSession(
 
       const seenEventIds = new Set<string>();
       const streamedCreatives: VisualCreative[] = [];
+      const streamedVideos: CampaignVideoAsset[] = [];
       let wsConnected = false;
 
       // Fast background poll so UI hydrates immediately even if proxy buffers WS
@@ -1085,8 +1101,15 @@ export function launchCampaignSession(
                   creatives: [...streamedCreatives],
                 });
               } else if (rawAsset && rawAsset.asset_url && isVideoAsset) {
+                const adaptedVid = adaptBackendVideoAsset(rawAsset, activeApiBase);
+                const existingVidIdx = streamedVideos.findIndex((v) => v.id === adaptedVid.id);
+                if (existingVidIdx >= 0) {
+                  streamedVideos[existingVidIdx] = adaptedVid;
+                } else {
+                  streamedVideos.push(adaptedVid);
+                }
                 callbacks.onPartialAssets({
-                  videos: [adaptBackendVideoAsset(rawAsset, activeApiBase)],
+                  videos: [...streamedVideos],
                 });
               }
               void hydrateFromBackend(campaignId, false);

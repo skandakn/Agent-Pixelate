@@ -359,6 +359,17 @@ export function CampaignWorkspace() {
           },
           onVideoPipelineUpdate: (run) => {
             setVideoPipelineRun(run);
+            if (run.status === "completed") {
+              const generated = run.cuts
+                .map((c) => c.video)
+                .filter((v) => Boolean(v.videoUrl));
+              if (generated.length > 0) {
+                setExtraVideos((prev) => [
+                  ...prev,
+                  ...generated.filter((nv) => !prev.some((pv) => pv.id === nv.id)),
+                ]);
+              }
+            }
           },
           onComplete: (completeAssets) => {
             setFinalAssets(completeAssets);
@@ -1131,7 +1142,9 @@ export function CampaignWorkspace() {
                       renderError={videoRenderError}
                       onRenderCustomCut={handleRenderCustomCut}
                       videoPipelineRun={videoPipelineRun}
-                      isRunningVideoPipeline={isRunningVideoPipeline}
+                      isRunningVideoPipeline={
+                        isRunningVideoPipeline || videoPipelineRun?.status === "running"
+                      }
                       onRunVideoPipeline={handleRunVideoPipeline}
                     />
                   </div>

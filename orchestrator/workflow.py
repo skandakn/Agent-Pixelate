@@ -984,13 +984,42 @@ class CampaignCoordinator:
         self.band.set_participant_status(campaign_id, AgentHandle.ORCHESTRATOR.value, "online")
         self.band.complete_delegation(campaign_id, AgentHandle.COPY.value)
 
+        latest_pre_critic = (await self.store.get_campaign(campaign_id)) or updated or campaign
+
+        # Auto-launch non-blocking 5-stage Stickman video pipeline right as copy completes
+        auto_video_enabled = os.environ.get("AUTO_RENDER_VIDEO", "true").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if (
+            auto_video_enabled
+            and shutil.which("ffmpeg")
+            and not os.environ.get("PYTEST_CURRENT_TEST")
+            and latest_pre_critic.video_pipeline is None
+        ):
+            auto_preset = os.environ.get("VIDEO_PIPELINE_AUTO_PRESET", "social_duo").strip().lower()
+            valid_preset = (
+                auto_preset
+                if auto_preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
+                else "social_duo"
+            )
+            self._spawn(
+                self._render_background_video(
+                    campaign_id=campaign_id,
+                    palette=latest_pre_critic.visual_output.color_palette if latest_pre_critic.visual_output else DEFAULT_PALETTE,
+                    preset=valid_preset,  # type: ignore[arg-type]
+                ),
+                name=f"bg-video-pipeline-{campaign_id}",
+            )
+
         # Automatically run `@critic_pixelate` Brand QA & Governance audit if policy enabled
         if self.band.policy_engine.is_auto_critic_enabled(campaign_id) and not self.band.policy_engine.is_muted(
             campaign_id, AgentHandle.CRITIC.value
         ):
             await self.run_critic_audit(campaign_id, triggered_by=AgentHandle.COPY.value)
 
-        return (await self.store.get_campaign(campaign_id)) or updated or campaign
+        return (await self.store.get_campaign(campaign_id)) or latest_pre_critic
 
     async def analyze_lyzr_intel(
         self,
@@ -2051,38 +2080,7 @@ class CampaignCoordinator:
                 trigger_mentions=False,
             )
 
-        # Only pre-render background MP4 if AUTO_RENDER_VIDEO=true; otherwise render fast on-demand in Video Studio
-        auto_video_enabled = os.environ.get("AUTO_RENDER_VIDEO", "false").strip().lower() in {
-            "1",
-            "true",
-            "yes",
-        }
-        if (
-            auto_video_enabled
-            and shutil.which("ffmpeg")
-            and not os.environ.get("PYTEST_CURRENT_TEST")
-        ):
-            tone_l = req.brand_tone.lower()
-            default_style: ShotStyle = (
-                "luxury_editorial"
-                if "lux" in tone_l
-                else "vox_collage"
-                if ("playful" in tone_l or "witty" in tone_l or "story" in tone_l)
-                else "ink_press"
-                if ("minimal" in tone_l or "editorial" in tone_l or "clean" in tone_l)
-                else "pulse_drop"
-                if "bold" in tone_l
-                else "obsidian_cinema"
-            )
-            self._spawn(
-                self._render_background_video(
-                    campaign_id=campaign.campaign_id,
-                    palette=palette,
-                    aspect_ratio="16:9",
-                    shot_style=default_style,
-                ),
-                name=f"bg-video-{campaign.campaign_id}",
-            )
+        # Visual stage finishes quickly here; automated Stickman MP4 pipeline launches right after copy_output finishes so headlines/CTA match.
 
         mood_keywords = (
             [str(k) for k in gemini_plan.get("mood_keywords", []) if str(k).strip()][:6]
@@ -2415,48 +2413,36 @@ class CampaignCoordinator:
         enable_voiceover: bool = True,
         voice: str = "auto",
         voiceover_script: str | None = None,
+        preset: str = "social_duo",
     ) -> None:
-        """Render the default MP4 promo video asynchronously without blocking visuals/copy."""
+        """Execute the automated Stickman 5-stage MP4 video pipeline asynchronously."""
         try:
-            # Yield briefly so handle_visual_output persists visual_output first
             await asyncio.sleep(0.05)
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            video_asset = await self._render_video_asset(
-                campaign=campaign,
-                palette=palette,
-                aspect_ratio=aspect_ratio,
-                shot_style=shot_style,
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "20"))
+            valid_preset = (
+                preset
+                if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
+                else "social_duo"
+            )
+            req = VideoPipelineRequest(
+                preset=valid_preset,  # type: ignore[arg-type]
+                shot_style="auto" if shot_style == "obsidian_cinema" else shot_style,
                 enable_voiceover=enable_voiceover,
                 voice=voice,
                 voiceover_script=voiceover_script,
+                enable_character=True,
+                character_avatar="auto",
+                fps=min(30, max(12, fps_default)),
             )
-            latest = await self.store.get_campaign(campaign_id)
-            if latest is not None and latest.visual_output is not None:
-                latest.visual_output.assets.append(video_asset)
-                await self.store.set_visual_output(
-                    campaign_id,
-                    latest.visual_output,
-                    status=latest.status,
-                )
-            await self.band.post_room_message(
-                campaign_id=campaign_id,
-                room_id=campaign.room_id,
-                sender=AgentHandle.VISUAL.value,
-                event_type=EventType.ASSET_GENERATED,
-                message=(
-                    f"Rendered cinematic H.264 promo video ({shot_style}, {aspect_ratio}) "
-                    f"with AI voiceover & beat-synced soundtrack: {video_asset.title}."
-                ),
-                payload={"asset": video_asset.model_dump(mode="json")},
-                trigger_mentions=False,
-            )
+            await self.run_video_pipeline(campaign_id, req)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.warning(
-                "Background MP4 rendering skipped for campaign %s: %s",
+                "Background MP4 pipeline skipped for campaign %s: %s",
                 campaign_id,
                 exc,
             )

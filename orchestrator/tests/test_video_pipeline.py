@@ -209,3 +209,61 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
         event_types = {m["event_type"] for m in room["messages"]}
         assert "video_pipeline_stage" in event_types
 
+
+def test_auto_render_video_triggers_on_copy_completion_when_enabled(tmp_path: Path, monkeypatch) -> None:
+    """Verify AUTO_RENDER_VIDEO=true automatically runs the Stickman 5-stage pipeline once copy finishes."""
+    from orchestrator.workflow import CampaignCoordinator
+    from shared.schemas import CopyOutput, PlatformCopy, VisualOutput
+
+    monkeypatch.setenv("AUTO_RENDER_VIDEO", "true")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr("orchestrator.workflow.shutil.which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+
+    settings = Settings(
+        campaign_data_dir=str(tmp_path),
+        band_api_key=None,
+        agents_service_url=None,
+        enable_local_agent_fallback=True,
+    )
+    app = create_app(settings=settings)
+    spawned_tasks: list[str] = []
+
+    with TestClient(app) as client:
+        coord: CampaignCoordinator = app.state.coordinator
+        orig_spawn = coord._spawn
+
+        def _spy_spawn(coro, name: str | None = None):
+            if name:
+                spawned_tasks.append(name)
+            return orig_spawn(coro, name=name)
+
+        monkeypatch.setattr(coord, "_spawn", _spy_spawn)
+
+        async def _fake_bg_pipeline(**kwargs):
+            return None
+
+        monkeypatch.setattr(coord, "_render_background_video", _fake_bg_pipeline)
+
+        gen = client.post(
+            "/api/campaigns/generate",
+            json={
+                "brand_name": "LumaDrop",
+                "product_description": "Self-cleaning UV-C smart insulated water bottle crafted from titanium.",
+                "target_audience": "Athletes and builders",
+                "brand_tone": "Minimalist",
+                "platforms": ["Instagram"],
+                "num_concepts": 1,
+            },
+        )
+        assert gen.status_code == 202
+        cid = gen.json()["campaign_id"]
+
+        import time
+        for _ in range(40):
+            detail = client.get(f"/api/campaigns/{cid}").json()
+            if any(name.startswith(f"bg-video-pipeline-{cid}") for name in spawned_tasks):
+                break
+            time.sleep(0.05)
+
+        assert any(name.startswith(f"bg-video-pipeline-{cid}") for name in spawned_tasks)
+

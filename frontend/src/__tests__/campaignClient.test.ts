@@ -241,4 +241,27 @@ describe("campaignClient & Asset Builders", () => {
     expect(run.qaScore).toBe(100);
     expect(run.cuts[0].video.videoUrl).toContain("/api/campaigns/camp_live_9/assets/vid.mp4");
   });
+
+  it("auto-populates 5-stage Stickman video pipeline in Mock Studio mode upon campaign completion", async () => {
+    vi.useFakeTimers();
+    const pipelineUpdates: number[] = [];
+    const completedIds: string[] = [];
+
+    const controller = launchCampaignSession(DEMO_PRESETS[0].brief, true, {
+      onCampaignId: () => {},
+      onModeResolved: () => {},
+      onEvent: () => {},
+      onPartialAssets: () => {},
+      onVideoPipelineUpdate: (run) => pipelineUpdates.push(run.cuts.length),
+      onComplete: (assets) => completedIds.push(assets.campaignId),
+      onError: () => {},
+    });
+
+    await vi.runAllTimersAsync();
+    controller.cancel();
+    vi.useRealTimers();
+
+    expect(completedIds.length).toBe(1);
+    expect(pipelineUpdates).toEqual([2]);
+  });
 });

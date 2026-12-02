@@ -1537,11 +1537,11 @@ def _draw_character_host_overlay(
     accent_rgb: tuple[int, int, int],
     is_vertical: bool,
 ) -> None:
-    """Render procedural animated character host avatar with lip-sync visemes and VU meter (LatentSync / TalkCraft)."""
-    card_w = int(width * 0.32) if is_vertical else int(width * 0.24)
-    card_h = int(height * 0.16) if is_vertical else int(height * 0.20)
-    cx0 = width - pad - card_w - 6
-    cy0 = height - pad - card_h - 22
+    """Render procedural animated character host avatar badge cleanly above subtitles."""
+    card_w = min(width - 2 * pad, max(214, int(width * 0.42))) if is_vertical else max(246, int(width * 0.26))
+    card_h = 70 if is_vertical else 78
+    cx0 = width - pad - card_w - 8
+    cy0 = height - pad - card_h - 86
     cx1 = cx0 + card_w
     cy1 = cy0 + card_h
 
@@ -1549,15 +1549,15 @@ def _draw_character_host_overlay(
     overlay.rounded_rectangle(
         (cx0, cy0, cx1, cy1),
         radius=10,
-        fill=(10, 13, 20, 220),
+        fill=(10, 13, 20, 224),
         outline=(*accent_rgb, 200),
         width=2,
     )
 
     # Avatar Head Coordinates
-    head_cx = cx0 + int(card_h * 0.46)
-    head_cy = cy0 + int(card_h * 0.54)
-    head_r = int(card_h * 0.32)
+    head_cx = cx0 + int(card_h * 0.44)
+    head_cy = cy0 + int(card_h * 0.50)
+    head_r = int(card_h * 0.28)
 
     # Blinking & mouth viseme calculation
     blink_cycle = (t * 1000) % 3600
@@ -1614,17 +1614,17 @@ def _draw_character_host_overlay(
     else:
         overlay.line((head_cx - 5, mouth_y, head_cx + 5, mouth_y), fill=(153, 27, 27), width=2)
 
-    # Label text & VU meter
-    name_str = f"HOST // {avatar.upper()}"
+    # Label text & VU meter clipped neatly within card boundaries
+    name_str = f"HOST // {avatar.upper()}"[:14]
     tx = head_cx + head_r + 10
-    overlay.text((tx, cy0 + 10), name_str, font=fonts["mono_sm"], fill=(255, 255, 255, 240))
-    overlay.text((tx, cy0 + 26), "AI ADVERTISER", font=fonts["mono_sm"], fill=(*accent_rgb, 200))
+    overlay.text((tx, cy0 + 12), name_str, font=fonts["mono_sm"], fill=(255, 255, 255, 240))
+    overlay.text((tx, cy0 + 30), "STICKMAN", font=fonts.get("mono_xs", fonts["mono_sm"]), fill=(*accent_rgb, 210))
 
-    # Live VU meter bars
-    vu_x = cx1 - 32
-    vu_y = cy0 + 16
+    # Live VU meter bars inside card footer
+    vu_x = cx1 - 34
+    vu_y = cy1 - 14
     for i in range(4):
-        bar_h = 3 + int(abs(math.sin(t * 12.0 + i * 1.2)) * 12)
+        bar_h = 3 + int(abs(math.sin(t * 12.0 + i * 1.2)) * 10)
         overlay.rectangle((vu_x + i * 6, vu_y - bar_h // 2, vu_x + i * 6 + 3, vu_y + bar_h // 2), fill=(*accent_rgb, 230))
 
 
@@ -1683,9 +1683,9 @@ def _draw_stickman_stage_presenter(
     progress = _clamp01(t / max(0.1, duration))
     beat_idx = min(3, int(progress * 4.0))
     beat_prog = _clamp01(progress * 4.0 - beat_idx)
-    scale = (height / 960.0) * 0.78 if is_vertical else (height / 540.0) * 0.86
+    scale = (height / 960.0) * 0.90 if is_vertical else (height / 540.0) * 0.96
 
-    ground_y = height * (0.85 if is_vertical else 0.78)
+    ground_y = height * (0.84 if is_vertical else 0.76)
     home_x = width * (0.16 if is_vertical else (0.16 if beat_idx == 3 else 0.525))
     if beat_idx == 0 and not is_vertical:
         walk_frac = _clamp01(beat_prog / 0.55)
@@ -1847,19 +1847,21 @@ def _draw_youtube_ad_chrome_overlay(
     spec: VideoRenderSpec,
     accent_rgb: tuple[int, int, int],
 ) -> None:
-    """Render clean commercial spot badge and timeline progress scrubber."""
-    yt_y = pad + 10
+    """Render clean commercial spot badge below the top telemetry bar and timeline scrubber."""
+    yt_y = pad + 52
     yt_x = pad + 14
     badge_label = f"{spec.aspect_ratio} · Commercial"
+    bb = overlay.textbbox((0, 0), badge_label, font=fonts["mono_sm"])
+    badge_w = (bb[2] - bb[0]) + 34
     overlay.rounded_rectangle(
-        (yt_x, yt_y, yt_x + 132, yt_y + 24),
-        radius=4,
+        (yt_x, yt_y, yt_x + badge_w, yt_y + 24),
+        radius=5,
         fill=(0, 0, 0, 180),
         outline=(255, 255, 255, 40),
         width=1,
     )
-    overlay.ellipse((yt_x + 8, yt_y + 8, yt_x + 16, yt_y + 16), fill=accent_rgb)
-    overlay.text((yt_x + 22, yt_y + 5), badge_label, font=fonts["mono_sm"], fill=(255, 255, 255, 240))
+    overlay.ellipse((yt_x + 8, yt_y + 8, yt_x + 15, yt_y + 15), fill=accent_rgb)
+    overlay.text((yt_x + 21, yt_y + 5), badge_label, font=fonts["mono_sm"], fill=(255, 255, 255, 240))
 
     # Broadcast progress bar at the bottom
     progress = _clamp01(t / duration)
