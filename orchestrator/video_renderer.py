@@ -243,27 +243,15 @@ def build_voiceover_script(spec: VideoRenderSpec) -> str:
 
     cta = spec.cta_label.strip().rstrip(".!?")
 
-    b1 = (
-        f"Every great routine starts with a spark. {hook}."
-        if brand.lower() in hook.lower()
-        else f"Every great routine starts with a spark. Introducing {brand} — {hook}."
-    )
-    b2 = (
-        f"Designed to turn everyday friction into effortless flow: {short_desc}."
-        if short_desc
-        else f"{brand} brings calm precision to every moment."
-    )
-    b3 = f"Crafted especially for {aud} who expect more from every detail." if aud else ""
+    b1 = f"{hook}." if brand.lower() in hook.lower() else f"Introducing {brand}. {hook}."
+    b2 = f"{short_desc}." if short_desc else ""
+    b3 = f"Built for {aud}." if aud else ""
 
     # Avoid repeating the description when tagline is derived from the same lead sentence
     desc_words = {w.strip(".,!?:;").lower() for w in short_desc.split() if len(w) > 3}
     tag_words = {w.strip(".,!?:;").lower() for w in tagline.split() if len(w) > 3}
     overlap = len(desc_words & tag_words) / max(1, len(tag_words))
-    b4 = (
-        f"Ready to experience the difference? {cta} today."
-        if (not tagline or overlap >= 0.45)
-        else f"{tagline}. {cta} today."
-    )
+    b4 = f"{cta} today." if (not tagline or overlap >= 0.45) else f"{tagline}. {cta} today."
 
     return " ".join(part for part in (b1, b2, b3, b4) if part)
 
@@ -2426,6 +2414,26 @@ def _render_frame(
             bg_rgb=bg_rgb,
             is_light_ground=is_light_ground,
             alpha=int(235 * sub_fade),
+        )
+
+    # 4b-extra. 3D Perspective Floor Grid, Floating Bokeh & Anamorphic Light Sweep
+    horizon_y = int(height * (0.76 if is_vertical else 0.72))
+    vp_x = width // 2
+    grid_alpha = 34 if not is_light_ground else 22
+    for gx_off in range(-6, 7):
+        bx = vp_x + int(gx_off * (width * 0.14))
+        overlay.line([(vp_x, horizon_y), (bx, height)], fill=(*accent_rgb, grid_alpha), width=1)
+    for row in range(1, 6):
+        frac = ((row / 5.0) + (t * 0.35)) % 1.0
+        ry = horizon_y + int((height - horizon_y) * (frac ** 1.7))
+        overlay.line([(0, ry), (width, ry)], fill=(*primary_rgb, grid_alpha), width=1)
+    for orb_i in range(6):
+        ox = int((width * (0.14 + 0.15 * orb_i) + math.sin(t * 1.4 + orb_i) * 18) % width)
+        oy = int(height * (0.2 + 0.5 * (((orb_i * 0.23) - t * 0.08) % 1.0)))
+        orad = 3 + (orb_i % 3) * 2
+        overlay.ellipse(
+            (ox - orad, oy - orad, ox + orad, oy + orad),
+            fill=(*accent_rgb, 55 + (orb_i % 3) * 20),
         )
 
     # 4c. Procedural Character Host Avatar + Articulated IK Stickman Stage Presenter
