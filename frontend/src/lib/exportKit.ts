@@ -110,28 +110,37 @@ export async function exportCampaignZip(assets: CampaignAssets): Promise<void> {
   if (creativesFolder) {
     for (let idx = 0; idx < assets.creatives.length; idx += 1) {
       const creative = assets.creatives[idx];
+      const baseName = `0${idx + 1}-${slugify(creative.title || `creative-${idx + 1}`)}`;
       if (creative.svgMarkup) {
-        creativesFolder.file(
-          `0${idx + 1}-${slugify(creative.title)}.svg`,
-          creative.svgMarkup
-        );
-      } else if (creative.imageUrl && creative.imageUrl.startsWith("http")) {
+        creativesFolder.file(`${baseName}.svg`, creative.svgMarkup);
+      }
+      if (creative.imageUrl) {
         try {
-          const resp = await fetch(creative.imageUrl);
-          if (resp.ok) {
-            const bytes = await resp.arrayBuffer();
-            const ext = creative.imageUrl.includes(".png")
-              ? "png"
-              : creative.imageUrl.includes(".svg")
-                ? "svg"
-                : "jpg";
-            creativesFolder.file(
-              `0${idx + 1}-${slugify(creative.title)}.${ext}`,
-              bytes
-            );
+          if (creative.imageUrl.startsWith("data:")) {
+            const [header, b64] = creative.imageUrl.split(",", 2);
+            if (b64) {
+              const ext = header.includes("png") ? "png" : header.includes("svg") ? "svg" : "jpg";
+              const bin = atob(b64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+              creativesFolder.file(`${baseName}.${ext}`, bytes);
+            }
+          } else {
+            const resp = await fetch(creative.imageUrl, { mode: "cors" });
+            if (resp.ok) {
+              const bytes = await resp.arrayBuffer();
+              const ct = resp.headers.get("content-type") || "";
+              const ext =
+                ct.includes("png") || creative.imageUrl.includes(".png")
+                  ? "png"
+                  : ct.includes("svg") || creative.imageUrl.includes(".svg")
+                    ? "svg"
+                    : "jpg";
+              creativesFolder.file(`${baseName}.${ext}`, bytes);
+            }
           }
         } catch {
-          // Skip remote asset if offline
+          // Skip remote asset if offline or blocked by CORS
         }
       }
     }
@@ -142,12 +151,13 @@ export async function exportCampaignZip(assets: CampaignAssets): Promise<void> {
     if (videosFolder) {
       for (let idx = 0; idx < assets.videos.length; idx += 1) {
         const video = assets.videos[idx];
+        if (!video.videoUrl) continue;
         try {
-          const resp = await fetch(video.videoUrl);
+          const resp = await fetch(video.videoUrl, { mode: "cors" });
           if (resp.ok) {
             const bytes = await resp.arrayBuffer();
             videosFolder.file(
-              `0${idx + 1}-${slugify(video.title)}.mp4`,
+              `0${idx + 1}-${slugify(video.title || `video-${idx + 1}`)}.mp4`,
               bytes
             );
           }
