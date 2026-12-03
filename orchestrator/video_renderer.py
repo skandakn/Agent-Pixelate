@@ -243,15 +243,27 @@ def build_voiceover_script(spec: VideoRenderSpec) -> str:
 
     cta = spec.cta_label.strip().rstrip(".!?")
 
-    b1 = f"{hook}." if brand.lower() in hook.lower() else f"Introducing {brand}. {hook}."
-    b2 = f"{short_desc}." if short_desc else ""
-    b3 = f"Built for {aud}." if aud else ""
+    b1 = (
+        f"Every great routine starts with a spark. {hook}."
+        if brand.lower() in hook.lower()
+        else f"Every great routine starts with a spark. Introducing {brand} — {hook}."
+    )
+    b2 = (
+        f"Designed to turn everyday friction into effortless flow: {short_desc}."
+        if short_desc
+        else f"{brand} brings calm precision to every moment."
+    )
+    b3 = f"Crafted especially for {aud} who expect more from every detail." if aud else ""
 
     # Avoid repeating the description when tagline is derived from the same lead sentence
     desc_words = {w.strip(".,!?:;").lower() for w in short_desc.split() if len(w) > 3}
     tag_words = {w.strip(".,!?:;").lower() for w in tagline.split() if len(w) > 3}
     overlap = len(desc_words & tag_words) / max(1, len(tag_words))
-    b4 = f"{cta} today." if (not tagline or overlap >= 0.45) else f"{tagline}. {cta} today."
+    b4 = (
+        f"Ready to experience the difference? {cta} today."
+        if (not tagline or overlap >= 0.45)
+        else f"{tagline}. {cta} today."
+    )
 
     return " ".join(part for part in (b1, b2, b3, b4) if part)
 

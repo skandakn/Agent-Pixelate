@@ -53,61 +53,61 @@ const SHOT_RECIPES: {
   curve: string;
   tag: string;
 }[] = [
-  {
-    id: "obsidian_cinema",
-    label: "Obsidian Cinema",
-    curve: "softLand · 24fps",
-    tag: "bang-motion",
-  },
-  {
-    id: "kinetic_type",
-    label: "Kinetic Type",
-    curve: "snapSettle · -0.045em",
-    tag: "motionmaxxing",
-  },
-  {
-    id: "luxury_editorial",
-    label: "Luxury Editorial",
-    curve: "velvetDrift · Gold",
-    tag: "lemo-opuscar",
-  },
-  {
-    id: "pulse_drop",
-    label: "Pulse Drop",
-    curve: "whipPush · 124 BPM",
-    tag: "video-shotcraft",
-  },
-  {
-    id: "vox_collage",
-    label: "Vox Collage",
-    curve: "halftone · Cutout",
-    tag: "vox-director",
-  },
-  {
-    id: "ink_press",
-    label: "Ink Press",
-    curve: "pressStamp · Swiss",
-    tag: "video-shotcraft",
-  },
-  {
-    id: "cyberpunk_neon",
-    label: "Cyberpunk Neon",
-    curve: "anamorphic · 2.39:1",
-    tag: "video-shotcraft",
-  },
-  {
-    id: "golden_hour_film",
-    label: "Golden Hour 35mm",
-    curve: "halation · 3200K",
-    tag: "lemo-opuscar",
-  },
-  {
-    id: "titanium_minimal",
-    label: "Titanium Keynote",
-    curve: "specular · 24fps",
-    tag: "bang-motion",
-  },
-];
+    {
+      id: "obsidian_cinema",
+      label: "Obsidian Cinema",
+      curve: "softLand · 24fps",
+      tag: "bang-motion",
+    },
+    {
+      id: "kinetic_type",
+      label: "Kinetic Type",
+      curve: "snapSettle · -0.045em",
+      tag: "motionmaxxing",
+    },
+    {
+      id: "luxury_editorial",
+      label: "Luxury Editorial",
+      curve: "velvetDrift · Gold",
+      tag: "lemo-opuscar",
+    },
+    {
+      id: "pulse_drop",
+      label: "Pulse Drop",
+      curve: "whipPush · 124 BPM",
+      tag: "video-shotcraft",
+    },
+    {
+      id: "vox_collage",
+      label: "Vox Collage",
+      curve: "halftone · Cutout",
+      tag: "vox-director",
+    },
+    {
+      id: "ink_press",
+      label: "Ink Press",
+      curve: "pressStamp · Swiss",
+      tag: "video-shotcraft",
+    },
+    {
+      id: "cyberpunk_neon",
+      label: "Cyberpunk Neon",
+      curve: "anamorphic · 2.39:1",
+      tag: "video-shotcraft",
+    },
+    {
+      id: "golden_hour_film",
+      label: "Golden Hour 35mm",
+      curve: "halation · 3200K",
+      tag: "lemo-opuscar",
+    },
+    {
+      id: "titanium_minimal",
+      label: "Titanium Keynote",
+      curve: "specular · 24fps",
+      tag: "bang-motion",
+    },
+  ];
 
 const DIRECTOR_BEATS = [
   { beat: "01", window: "0.0–3.0s", label: "Hook Walk-In", move: "Stickman entry & 3D orbit" },
@@ -122,31 +122,31 @@ const VOICEOVER_PRESETS: {
   tag: string;
   desc: string;
 }[] = [
-  {
-    id: "auto",
-    label: "Adaptive Auto",
-    tag: "Tone Matched",
-    desc: "Auto-selects vocal persona tailored to product story",
-  },
-  {
-    id: "zira",
-    label: "Sophia // Warm Host",
-    tag: "Editorial",
-    desc: "Nuanced, conversational lifestyle YouTube presenter",
-  },
-  {
-    id: "david",
-    label: "Marcus // Tech Lead",
-    tag: "Authoritative",
-    desc: "Resonant, high-credibility hardware reviewer",
-  },
-  {
-    id: "aria",
-    label: "Emma // YouTube Creator",
-    tag: "High Energy",
-    desc: "Dynamic, fast-paced YouTube unboxing cadence",
-  },
-];
+    {
+      id: "auto",
+      label: "Adaptive Auto",
+      tag: "Tone Matched",
+      desc: "Auto-selects vocal persona tailored to product story",
+    },
+    {
+      id: "zira",
+      label: "Sophia // Warm Host",
+      tag: "Editorial",
+      desc: "Nuanced, conversational lifestyle YouTube presenter",
+    },
+    {
+      id: "david",
+      label: "Marcus // Tech Lead",
+      tag: "Authoritative",
+      desc: "Resonant, high-credibility hardware reviewer",
+    },
+    {
+      id: "aria",
+      label: "Emma // YouTube Creator",
+      tag: "High Energy",
+      desc: "Dynamic, fast-paced YouTube unboxing cadence",
+    },
+  ];
 
 interface VideoStudioPlayerProps {
   campaignId: string | null;
@@ -247,8 +247,8 @@ export function VideoStudioPlayer({
   const [showScriptDrawer, setShowScriptDrawer] = useState(false);
   const [isAuditioning, setIsAuditioning] = useState(false);
 
-  const durationMs = 12000;
-  const durationSec = 12;
+  const durationSec = aspectRatio === "9:16" ? 14 : 12;
+  const durationMs = durationSec * 1000;
 
   const posterMeta = useMemo(() => getPosterMetadataForBrief(brief), [brief]);
   const explainerFeatures = useMemo(
@@ -951,7 +951,7 @@ export function VideoStudioPlayer({
 
       const mimeType =
         typeof MediaRecorder.isTypeSupported === "function" &&
-        MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+          MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
           ? "video/webm;codecs=vp9,opus"
           : "video/webm";
 
