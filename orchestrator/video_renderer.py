@@ -2646,10 +2646,10 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-i",
                 str(vo_wav_path),
                 "-filter_complex",
-                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=0.36[bg_fmt];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,volume=1.30,asplit=2[vo_key][vo_mix];"
-                "[bg_fmt][vo_key]sidechaincompress=threshold=0.018:ratio=6:attack=25:release=320[bg_ducked];"
-                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2[a]",
+                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=4800,volume=0.22[bg_fmt];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=90,acompressor=threshold=-18dB:ratio=3:attack=10:release=140:makeup=2dB,asplit=2[vo_key][vo_mix];"
+                "[bg_fmt][vo_key]sidechaincompress=threshold=0.015:ratio=7:attack=18:release=350[bg_ducked];"
+                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.92[a]",
                 "-map",
                 "0:v",
                 "-map",
