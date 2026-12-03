@@ -663,29 +663,43 @@ def _cache_voiceover_and_return(
     return False
 
 
-EDGE_VOICE_MAP: dict[str, str] = {
-    "maya": "en-US-JennyNeural",
-    "zira": "en-US-JennyNeural",
-    "aria": "en-US-AriaNeural",
-    "leo": "en-US-AndrewNeural",
-    "david": "en-US-AndrewNeural",
-    "pixel": "en-US-SteffanNeural",
+# Curated Neural Voice Personas (voice_id -> (edge_tts_name, pitch, rate_delta_pct, is_male))
+VOICE_PROFILES: dict[str, tuple[str, str, int, bool]] = {
+    "maya": ("en-US-JennyNeural", "+3Hz", 2, False),
+    "zira": ("en-US-JennyNeural", "+3Hz", 2, False),
+    "jenny": ("en-US-JennyNeural", "+3Hz", 2, False),
+    "aria": ("en-US-AriaNeural", "+2Hz", 0, False),
+    "emma": ("en-US-EmmaNeural", "+2Hz", 4, False),
+    "sonia": ("en-GB-SoniaNeural", "+1Hz", -2, False),
+    "leo": ("en-US-AndrewNeural", "+0Hz", 1, True),
+    "david": ("en-US-AndrewNeural", "+0Hz", 1, True),
+    "andrew": ("en-US-AndrewNeural", "+0Hz", 1, True),
+    "brian": ("en-US-BrianNeural", "-2Hz", -2, True),
+    "pixel": ("en-US-SteffanNeural", "+2Hz", 4, True),
+    "steffan": ("en-US-SteffanNeural", "+2Hz", 4, True),
 }
+
+EDGE_VOICE_MAP: dict[str, str] = {k: v[0] for k, v in VOICE_PROFILES.items()}
 
 _NEURAL_AUDIO_CACHE: dict[tuple[str, str, str, float], tuple[bytes, str]] = {}
 
 
-def resolve_edge_voice(voice: str = "auto", brand_tone: str = "Bold") -> str:
-    """Resolve an avatar/voice preset name into a Microsoft Neural TTS voice ID."""
+def resolve_voice_prosody(voice: str = "auto", brand_tone: str = "Bold") -> tuple[str, str, int, bool]:
+    """Return `(edge_voice_id, pitch, rate_delta_pct, is_male)` for a voice preset or tone."""
     normalized = (voice or "auto").strip().lower()
-    if normalized in EDGE_VOICE_MAP:
-        return EDGE_VOICE_MAP[normalized]
+    if normalized in VOICE_PROFILES:
+        return VOICE_PROFILES[normalized]
     tone_lower = (brand_tone or "").lower()
     if any(k in tone_lower for k in ("minimal", "luxury", "editorial", "warm")):
-        return "en-US-JennyNeural"
+        return VOICE_PROFILES["sonia"] if "lux" in tone_lower else VOICE_PROFILES["zira"]
     if any(k in tone_lower for k in ("tech", "bold", "electric", "kinetic")):
-        return "en-US-AndrewNeural"
-    return "en-US-AriaNeural"
+        return VOICE_PROFILES["david"]
+    return VOICE_PROFILES["aria"]
+
+
+def resolve_edge_voice(voice: str = "auto", brand_tone: str = "Bold") -> str:
+    """Resolve an avatar/voice preset name into a Microsoft Neural TTS voice ID."""
+    return resolve_voice_prosody(voice, brand_tone)[0]
 
 
 def _find_ffmpeg_binary() -> str | None:
@@ -708,11 +722,16 @@ def _find_ffmpeg_binary() -> str | None:
         return None
 
 
-async def _stream_edge_tts_bytes(clean_script: str, edge_voice: str, rate: str = "+2%") -> bytes:
-    """Collect MP3 audio chunks from edge-tts Communicate stream with a light, friendly tone."""
+async def _stream_edge_tts_bytes(
+    clean_script: str,
+    edge_voice: str,
+    rate: str = "+2%",
+    pitch: str = "+2Hz",
+) -> bytes:
+    """Collect MP3 audio chunks from edge-tts Communicate stream with persona prosody."""
     import edge_tts  # type: ignore[import-untyped]
 
-    communicate = edge_tts.Communicate(clean_script, edge_voice, rate=rate, pitch="+3Hz")
+    communicate = edge_tts.Communicate(clean_script, edge_voice, rate=rate, pitch=pitch)
     chunks: list[bytes] = []
     async for chunk in communicate.stream():
         if chunk.get("type") == "audio" and chunk.get("data"):
@@ -724,6 +743,8 @@ def _synthesize_edge_tts_mp3(
     clean_script: str,
     edge_voice: str,
     speed: float = 1.0,
+    pitch: str = "+2Hz",
+    rate_delta_pct: int = 0,
 ) -> bytes | None:
     """Run edge-tts safely with fast circuit-breaker cooldown; returns MP3 bytes or None."""
     global _EDGE_TTS_COOLDOWN_UNTIL
@@ -738,13 +759,13 @@ def _synthesize_edge_tts_mp3(
 
     timeout_sec = max(0.8, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.2"))))
     cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "120")))
-    rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100))))
+    rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
 
     def _runner() -> bytes:
         async def _timed() -> bytes:
             return await asyncio.wait_for(
-                _stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str),
+                _stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str, pitch=pitch),
                 timeout=timeout_sec,
             )
 
@@ -987,8 +1008,14 @@ def synthesize_voiceover_audio_bytes(
     if cache_key in _NEURAL_AUDIO_CACHE:
         return _NEURAL_AUDIO_CACHE[cache_key]
 
-    edge_voice = resolve_edge_voice(voice=voice, brand_tone=brand_tone)
-    mp3_bytes = _synthesize_edge_tts_mp3(clean_script, edge_voice, speed=speed)
+    edge_voice, pitch_str, rate_delta_pct, _ = resolve_voice_prosody(voice=voice, brand_tone=brand_tone)
+    mp3_bytes = _synthesize_edge_tts_mp3(
+        clean_script,
+        edge_voice,
+        speed=speed,
+        pitch=pitch_str,
+        rate_delta_pct=rate_delta_pct,
+    )
     if mp3_bytes:
         result = (mp3_bytes, "audio/mpeg")
         if len(_NEURAL_AUDIO_CACHE) >= 64:
@@ -1042,7 +1069,10 @@ def _synthesize_voiceover_wav(
 
     # Primary cross-platform human voice: edge-tts neural speech -> WAV
     edge_voice = resolve_edge_voice(voice=voice, brand_tone=brand_tone)
-    mp3_bytes = _synthesize_edge_tts_mp3(clean_script, edge_voice, speed=1.0)
+    edge_voice, pitch_str, rate_delta_pct, is_male = resolve_voice_prosody(voice, brand_tone)
+    mp3_bytes = _synthesize_edge_tts_mp3(
+        clean_script, edge_voice, speed=1.0, pitch=pitch_str, rate_delta_pct=rate_delta_pct
+    )
     if mp3_bytes and _convert_audio_bytes_to_wav(mp3_bytes, ".mp3", output_wav_path):
         _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
         return True
@@ -1050,19 +1080,7 @@ def _synthesize_voiceover_wav(
     # 1. Windows SAPI (Microsoft Zira / Microsoft David) via PowerShell
     if os.name == "nt" and shutil.which("powershell"):
         try:
-            target = (
-                "David"
-                if "david" in voice.lower()
-                or "male" in voice.lower()
-                or (
-                    voice == "auto"
-                    and any(
-                        k in brand_tone.lower()
-                        for k in ("bold", "tech", "pulse", "athletic")
-                    )
-                )
-                else "Zira"
-            )
+            target = "David" if is_male else "Zira"
 
             with tempfile.TemporaryDirectory(prefix="pixelate_tts_") as tmpdir:
                 ps1_path = Path(tmpdir) / "synth.ps1"
@@ -2436,6 +2454,19 @@ def _render_frame(
             fill=(*accent_rgb, 55 + (orb_i % 3) * 20),
         )
 
+    # Beat-synced anamorphic diagonal light sweep (Kalem/LumReels transition polish)
+    for bt in (0.0, b1, b2, b3):
+        dt_b = t - bt
+        if 0.0 <= dt_b <= 0.65:
+            sw_p = dt_b / 0.65
+            sx0 = int(-width * 0.25 + width * 1.5 * sw_p)
+            sw_a = int(75 * math.sin(sw_p * math.pi))
+            overlay.line(
+                [(sx0, 0), (sx0 - int(width * 0.22), height)],
+                fill=(*accent_rgb, sw_a),
+                width=max(14, int(width * 0.045)),
+            )
+
     # 4c. Procedural Character Host Avatar + Articulated IK Stickman Stage Presenter
     if spec.enable_character:
         stickman_point_target = (
@@ -2666,10 +2697,10 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-i",
                 str(vo_wav_path),
                 "-filter_complex",
-                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=4800,volume=0.22[bg_fmt];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=90,acompressor=threshold=-18dB:ratio=3:attack=10:release=140:makeup=2dB,asplit=2[vo_key][vo_mix];"
-                "[bg_fmt][vo_key]sidechaincompress=threshold=0.015:ratio=7:attack=18:release=350[bg_ducked];"
-                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.92[a]",
+                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=4800,volume=0.18[bg_fmt];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=90,acompressor=threshold=-18dB:ratio=3:attack=10:release=140:makeup=3dB,asplit=2[vo_key][vo_mix];"
+                "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
+                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.94[a]",
                 "-map",
                 "0:v",
                 "-map",
@@ -2683,7 +2714,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-threads",
                 "0",
                 "-crf",
-                "22",
+                "20",
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",

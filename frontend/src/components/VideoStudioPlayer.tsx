@@ -116,8 +116,18 @@ const DIRECTOR_BEATS = [
   { beat: "04", window: "9.0–12.0s", label: "CTA Launch", move: "Hero push & celebration" },
 ];
 
+type VoiceoverPresetId =
+  | "auto"
+  | "zira"
+  | "emma"
+  | "sonia"
+  | "aria"
+  | "david"
+  | "brian"
+  | "steffan";
+
 const VOICEOVER_PRESETS: {
-  id: "auto" | "zira" | "david" | "aria";
+  id: VoiceoverPresetId;
   label: string;
   tag: string;
   desc: string;
@@ -130,21 +140,45 @@ const VOICEOVER_PRESETS: {
     },
     {
       id: "zira",
-      label: "Sophia // Warm Host",
-      tag: "Editorial",
-      desc: "Nuanced, conversational lifestyle YouTube presenter",
+      label: "Jenny // Friendly Warm",
+      tag: "Light & Warm",
+      desc: "Smooth, approachable lifestyle & brand storyteller",
     },
     {
-      id: "david",
-      label: "Marcus // Tech Lead",
-      tag: "Authoritative",
-      desc: "Resonant, high-credibility hardware reviewer",
+      id: "emma",
+      label: "Emma // Crisp Creator",
+      tag: "Social UGC",
+      desc: "Bright, upbeat short-form Reels & Shorts delivery",
+    },
+    {
+      id: "sonia",
+      label: "Sonia // British Luxury",
+      tag: "Editorial",
+      desc: "Calm, refined UK studio cadence for premium brands",
     },
     {
       id: "aria",
-      label: "Emma // YouTube Creator",
+      label: "Aria // Storyteller",
+      tag: "Narrative",
+      desc: "Balanced, smooth 4-act commercial narration",
+    },
+    {
+      id: "david",
+      label: "Andrew // Tech Founder",
+      tag: "Confident",
+      desc: "Clear, grounded product & SaaS keynote voice",
+    },
+    {
+      id: "brian",
+      label: "Brian // Deep Cinema",
+      tag: "Trailer",
+      desc: "Rich, resonant cinematic launch announcer",
+    },
+    {
+      id: "steffan",
+      label: "Steffan // Launch Host",
       tag: "High Energy",
-      desc: "Dynamic, fast-paced YouTube unboxing cadence",
+      desc: "Fast-paced, energetic product drop presenter",
     },
   ];
 
@@ -243,7 +277,7 @@ export function VideoStudioPlayer({
 
   // Voiceover & Soundstage State
   const [enableVoiceover, setEnableVoiceover] = useState(true);
-  const [selectedVoice, setSelectedVoice] = useState<"auto" | "zira" | "david" | "aria">("auto");
+  const [selectedVoice, setSelectedVoice] = useState<VoiceoverPresetId>("auto");
   const [showScriptDrawer, setShowScriptDrawer] = useState(false);
   const [isAuditioning, setIsAuditioning] = useState(false);
 
@@ -374,27 +408,30 @@ export function VideoStudioPlayer({
         }
 
         const utter = new SpeechSynthesisUtterance(scriptText);
-        if (
+        const isMaleVoice =
           selectedVoice === "david" ||
+          selectedVoice === "brian" ||
+          selectedVoice === "steffan" ||
           (selectedVoice === "auto" &&
             ["bold", "tech", "pulse", "athletic"].some((k) =>
               brief.brandTone.toLowerCase().includes(k)
-            ))
-        ) {
+            ));
+        if (isMaleVoice) {
           const male = voices.find((v) =>
-            /david|andrew|guy|male|mark/i.test(v.name)
+            /david|andrew|brian|steffan|guy|male|mark/i.test(v.name)
           );
           if (male) utter.voice = male;
-          utter.pitch = 1.04;
+          utter.pitch = selectedVoice === "brian" ? 0.94 : selectedVoice === "steffan" ? 1.08 : 1.03;
         } else {
           const female = voices.find((v) =>
-            /zira|aria|jenny|samantha|female/i.test(v.name)
+            /sonia|emma|zira|aria|jenny|samantha|female/i.test(v.name)
           );
           if (female) utter.voice = female;
-          utter.pitch = 1.1;
+          utter.pitch = selectedVoice === "sonia" ? 1.04 : 1.1;
         }
 
-        utter.rate = Math.min(1.05, Math.max(0.92, playbackSpeed * 0.98));
+        const speedOffset = selectedVoice === "emma" || selectedVoice === "steffan" ? 1.03 : 0.98;
+        utter.rate = Math.min(1.08, Math.max(0.92, playbackSpeed * speedOffset));
         utter.volume = volume;
         utter.onend = () => {
           setIsAuditioning(false);
@@ -1869,6 +1906,26 @@ export function VideoStudioPlayer({
                 className="w-full rounded-md border border-neutral-200 p-2 font-mono text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-neutral-900"
                 placeholder="Enter narration script..."
               />
+              <div className="rounded-md border border-neutral-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[11px] text-neutral-700">
+                    3D Director Scene Prompt ({selectedRecipe.label})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const promptText = `4-Beat 3D Commercial Ad for ${brief.productName}: [Scene 1 - Three.js 3D Hook] Slow volumetric push-in over 3D perspective floor grid with rim-lit ${brief.productName} showcase. [Scene 2 - Stickman Explainer] Articulated IK presenter highlights key differentiator: ${brief.productDescription.slice(0, 110)}. [Scene 3 - Brand Palette] Staggered kinetic cards & bokeh sweep for ${brief.targetAudience}. [Scene 4 - Conversion Lockup] Anamorphic light sweep into ${posterMeta.ctaText}. Audio: ${selectedVoice} voice ducked over -14 LUFS soundtrack.`;
+                      void navigator.clipboard?.writeText(promptText);
+                    }}
+                    className="rounded bg-neutral-900 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-neutral-700"
+                  >
+                    Copy 3D Prompt
+                  </button>
+                </div>
+                <p className="font-mono text-[10px] leading-relaxed text-neutral-500">
+                  Scene 1 (Three.js 3D Reveal) → Scene 2 (IK Stickman Explainer) → Scene 3 (Volumetric Bokeh + Swatches) → Scene 4 (Anamorphic CTA Lockup)
+                </p>
+              </div>
             </div>
           )}
         </div>
