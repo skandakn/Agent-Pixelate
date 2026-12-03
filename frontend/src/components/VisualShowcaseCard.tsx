@@ -94,9 +94,17 @@ export function VisualShowcaseCard({
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
   const [isPlayingMotion, setIsPlayingMotion] = useState(false);
 
+  const defaultThemeForTone = useMemo<PosterTheme>(() => {
+    const tone = (brief.brandTone || "").toLowerCase();
+    if (tone.includes("lux")) return "luxury";
+    if (tone.includes("min")) return "swiss";
+    if (tone.includes("play")) return "cyber";
+    return "billboard";
+  }, [brief.brandTone]);
+
   // Poster Customization State
   const [showPosterOverlay, setShowPosterOverlay] = useState(true);
-  const [selectedPosterTheme, setSelectedPosterTheme] = useState<PosterTheme>("billboard");
+  const [selectedPosterTheme, setSelectedPosterTheme] = useState<PosterTheme>(defaultThemeForTone);
   const [selectedHeadlineIndex, setSelectedHeadlineIndex] = useState(0);
   const [isEditingHeadline, setIsEditingHeadline] = useState(false);
   const [customHeadline, setCustomHeadline] = useState<string | null>(null);
@@ -147,7 +155,8 @@ export function VisualShowcaseCard({
     setSelectedHeadlineIndex(0);
     setCustomHeadline(null);
     setIsPlayingMotion(false);
-  }, [campaignId, brief.productName, displayCreatives.length, storyboard.length]);
+    setSelectedPosterTheme(defaultThemeForTone);
+  }, [campaignId, brief.productName, defaultThemeForTone, displayCreatives.length, storyboard.length]);
 
   const activeCreative = displayCreatives[selectedIndex] ?? displayCreatives[0];
   const activeScene = storyboard[activeSceneIndex] ?? storyboard[0];
