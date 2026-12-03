@@ -178,33 +178,6 @@ export function TopNav({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onToggleMockMode}
-            title="Toggle between Live Engine and Simulated Engine"
-            className={cn(
-              "hidden items-center gap-1.5 border-2 border-black px-2.5 py-1.5 font-mono text-xs font-bold uppercase transition-all sm:inline-flex",
-              isLive
-                ? "bg-[#D1FAE5] text-black shadow-[2px_2px_0px_#000000]"
-                : "bg-white text-black/70 shadow-[2px_2px_0px_#000000]"
-            )}
-          >
-            {preferMockMode ? (
-              <WifiOff className="h-3 w-3" />
-            ) : (
-              <Wifi className="h-3 w-3 text-[#10B981]" />
-            )}
-            <span>
-              {preferMockMode
-                ? "SIMULATED"
-                : isLive
-                  ? "LIVE ENGINE"
-                  : status === "idle"
-                    ? "READY · LIVE"
-                    : "SIMULATED"}
-            </span>
-          </button>
-
           {assets && (
             <button
               type="button"
