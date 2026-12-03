@@ -41,19 +41,12 @@ describe("ThreeDLandingGate Guest & Studio Entry", () => {
     });
   });
 
-  it("provides Explore Live Demo (Guest Mode) alongside Sign In when Clerk is enabled", () => {
+  it("renders Sign In and Create Account without Guest Mode when Clerk is enabled", () => {
     render(React.createElement(ThreeDLandingGate));
 
     expect(screen.getByText("Sign In to Studio")).toBeInTheDocument();
     expect(screen.getByText("Create Account")).toBeInTheDocument();
-
-    const guestBtn = screen.getByRole("button", {
-      name: /Explore Live Demo \(Guest Mode\)/i,
-    });
-    expect(guestBtn).toBeInTheDocument();
-
-    fireEvent.click(guestBtn);
-    expect(screen.getByTestId("campaign-workspace")).toBeInTheDocument();
+    expect(screen.queryByText(/Explore Live Demo \(Guest Mode\)/i)).not.toBeInTheDocument();
   });
 
   it("auto-enters CampaignWorkspace when studio=1 query param is present", () => {
