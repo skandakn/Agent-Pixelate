@@ -335,7 +335,7 @@ class VideoPipelineRequest(BaseModel):
     character_avatar: str = Field(default="auto", max_length=32)
     character_position: str = Field(default="pip_bottom_right", max_length=32)
     fps: int = Field(default=12, ge=12, le=30)
-    duration_sec: float = Field(default=10.0, ge=4.0, le=24.0)
+    duration_sec: float = Field(default=6.0, ge=4.0, le=24.0)
 
 
 class VideoPipelineStageState(BaseModel):

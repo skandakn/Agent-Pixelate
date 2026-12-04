@@ -422,11 +422,7 @@ class AutomatedVideoPipelineRunner:
                     character_avatar=plan.avatar,
                     character_position=req.character_position,
                     fps=req.fps,
-                    duration_sec=(
-                        max(req.duration_sec, 8.0)
-                        if planned.aspect_ratio == "9:16"
-                        else req.duration_sec
-                    ),
+                    duration_sec=req.duration_sec,
                 )
                 return planned, asset, max(1, int((time.perf_counter() - c_t0) * 1000))
 

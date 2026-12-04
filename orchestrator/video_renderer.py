@@ -32,6 +32,11 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+try:
+    import numpy as _np  # type: ignore[import-not-found]
+except Exception:  # pragma: no cover - optional acceleration
+    _np = None  # type: ignore[assignment]
+
 logger = logging.getLogger(__name__)
 
 # In-memory waveform & sprite caches to eliminate repeated synthesis/GaussianBlur latency
@@ -40,6 +45,8 @@ _VOICEOVER_CACHE: dict[tuple[str, str, str, float], bytes] = {}
 _FLARE_CACHE: dict[tuple[int, int, tuple[int, int, int]], Image.Image] = {}
 _MASK_CACHE: dict[tuple[int, int, int], Image.Image] = {}
 _SHADOW_CACHE: dict[tuple[int, int], Image.Image] = {}
+_FINISHING_CACHE: dict[tuple[int, int, int], list[Image.Image]] = {}
+_GLOW_CACHE: dict[tuple[int, tuple[int, int, int], int], Image.Image] = {}
 _EDGE_TTS_COOLDOWN_UNTIL: float = 0.0
 
 ShotStyle = Literal[
@@ -407,12 +414,19 @@ def _draw_masked_text_lines(
     if alpha <= 2 or not lines:
         return
     r = _clamp01(reveal)
-    # Render each line inside its own tightly clipped RGBA strip so text emerges from baseline
+    direct_draw: ImageDraw.ImageDraw | None = None
+    # Fast path when line is fully revealed and has no background bar: draw straight on canvas
     for idx, line in enumerate(lines):
         line_r = _clamp01((r - idx * 0.12) / max(0.25, 1.0 - idx * 0.12))
         if line_r <= 0.01:
             continue
         col = colors[min(idx, len(colors) - 1)]
+        if line_r >= 0.985 and highlight_bg is None:
+            if direct_draw is None:
+                direct_draw = ImageDraw.Draw(canvas, "RGBA")
+            direct_draw.text((x, y + idx * line_height), line, font=font, fill=(*col, alpha))
+            continue
+
         strip_h = line_height + 10
         strip_w = max(60, canvas.width - x - 20)
         strip = Image.new("RGBA", (strip_w, strip_h), (0, 0, 0, 0))
@@ -508,104 +522,184 @@ def _synthesize_soundtrack_wav(
         bpm = 92.0
     beat_period = 60.0 / bpm
     two_pi = 2.0 * math.pi
-    inv_sr = 1.0 / sample_rate
+    if _np is not None and total_samples > 0:
+        t_arr = _np.arange(total_samples, dtype=_np.float64) * (1.0 / sample_rate)
+        env = _np.ones(total_samples, dtype=_np.float64)
+        fade_in = t_arr < 0.22
+        env[fade_in] = t_arr[fade_in] / 0.22
+        fade_out = t_arr > (duration_sec - 0.55)
+        env[fade_out] = _np.maximum(0.0, (duration_sec - t_arr[fade_out]) / 0.55)
 
-    rng = random.Random(42)
-    frames = bytearray(total_samples * 4)  # stereo 16-bit PCM
+        seg_idx = _np.minimum(3, (t_arr / max(0.01, duration_sec * 0.25)).astype(_np.int64))
+        c_arr = _np.array(chords, dtype=_np.float64)
+        f0 = c_arr[seg_idx, 0]
+        f1 = c_arr[seg_idx, 1]
+        f2 = c_arr[seg_idx, 2]
 
-    for i in range(total_samples):
-        t = i * inv_sr
-        # Global fade-in / fade-out envelope
-        env = 1.0
-        if t < 0.22:
-            env = t / 0.22
-        elif t > duration_sec - 0.55:
-            env = max(0.0, (duration_sec - t) / 0.55)
-
-        seg_idx = min(3, int(t / (duration_sec * 0.25)))
-        f0, f1, f2 = chords[seg_idx]
-
-        # Wide stereo detuned analog pad
         pad_l = (
-            math.sin(two_pi * f0 * t) * 0.30
-            + math.sin(two_pi * (f1 * 1.003) * t) * 0.18
-            + math.sin(two_pi * f2 * t) * 0.10
+            _np.sin(two_pi * f0 * t_arr) * 0.30
+            + _np.sin(two_pi * (f1 * 1.003) * t_arr) * 0.18
+            + _np.sin(two_pi * f2 * t_arr) * 0.10
         )
         pad_r = (
-            math.sin(two_pi * f0 * t) * 0.30
-            + math.sin(two_pi * (f1 * 0.997) * t) * 0.18
-            + math.sin(two_pi * (f2 * 1.002) * t) * 0.10
+            _np.sin(two_pi * f0 * t_arr) * 0.30
+            + _np.sin(two_pi * (f1 * 0.997) * t_arr) * 0.18
+            + _np.sin(two_pi * (f2 * 1.002) * t_arr) * 0.10
         )
-
-        # Sidechain groove breathing
-        beat_phase = (t % beat_period) / beat_period
-        duck = 0.68 + 0.32 * min(1.0, beat_phase * 2.5)
+        beat_phase = (t_arr % beat_period) / beat_period
+        duck = 0.68 + 0.32 * _np.minimum(1.0, beat_phase * 2.5)
         left = pad_l * duck * 0.42
         right = pad_r * duck * 0.42
 
-        # Style-specific rhythmic texture (hi-hat pulse / editorial paper-tick / press click)
+        np_rng = _np.random.default_rng(42)
         if shot_style == "pulse_drop":
-            sub_t = t % beat_period
-            if sub_t < 0.14:
-                kick_f = 135.0 * math.exp(-sub_t * 28.0) + 46.0
-                kick = math.sin(two_pi * kick_f * sub_t) * math.exp(-sub_t * 16.0) * 0.34
-                left += kick
-                right += kick
-            hat_t = (t + beat_period * 0.5) % (beat_period * 0.5)
-            if hat_t < 0.03:
-                hat = (rng.random() * 2.0 - 1.0) * math.exp(-hat_t * 120.0) * 0.09
-                left += hat * 0.85
-                right += hat * 1.15
+            sub_t = t_arr % beat_period
+            m = sub_t < 0.14
+            if _np.any(m):
+                st = sub_t[m]
+                kf = 135.0 * _np.exp(-st * 28.0) + 46.0
+                kick = _np.sin(two_pi * kf * st) * _np.exp(-st * 16.0) * 0.34
+                left[m] += kick
+                right[m] += kick
+            hat_t = (t_arr + beat_period * 0.5) % (beat_period * 0.5)
+            hm = hat_t < 0.03
+            if _np.any(hm):
+                hat = np_rng.uniform(-1.0, 1.0, size=int(_np.sum(hm))) * _np.exp(-hat_t[hm] * 120.0) * 0.09
+                left[hm] += hat * 0.85
+                right[hm] += hat * 1.15
         elif shot_style in ("vox_collage", "ink_press"):
-            tick_t = t % (beat_period * 0.5)
-            if tick_t < 0.025:
-                click = (rng.random() * 2.0 - 1.0) * math.exp(-tick_t * 140.0) * 0.11
-                left += click
-                right += click * 0.7
+            tick_t = t_arr % (beat_period * 0.5)
+            tm = tick_t < 0.025
+            if _np.any(tm):
+                click = np_rng.uniform(-1.0, 1.0, size=int(_np.sum(tm))) * _np.exp(-tick_t[tm] * 140.0) * 0.11
+                left[tm] += click
+                right[tm] += click * 0.7
 
-        # Transition risers (0.42s before beat cut) + Sub-bass impact + shimmer chime on beat cuts
+        chime_f = 523.25 if shot_style not in ("luxury_editorial", "golden_hour_film") else 659.25
         for b_idx, bt in enumerate(beat_times):
-            dt = t - bt
-            # Pre-cut riser whoosh (skip bt=0)
-            if b_idx > 0 and -0.42 <= dt < 0.0:
-                u = (dt + 0.42) / 0.42
-                riser_f = 220.0 + (u**2) * 880.0
-                riser_noise = (rng.random() * 2.0 - 1.0) * 0.06 * (u**2)
-                riser_tone = math.sin(two_pi * riser_f * t) * 0.07 * (u**2)
-                left += riser_tone + riser_noise * 0.9
-                right += riser_tone + riser_noise * 1.1
-            # Beat impact & harmonic chime
-            if 0.0 <= dt < 0.42:
-                hit_env = math.exp(-dt * 10.5)
-                sub_f = 95.0 * math.exp(-dt * 14.0) + 42.0
-                sub = math.sin(two_pi * sub_f * dt) * 0.28 * hit_env
-                chime_f = 523.25 if shot_style not in ("luxury_editorial", "golden_hour_film") else 659.25
-                chime = math.sin(two_pi * chime_f * dt) * 0.14 * math.exp(-dt * 8.5)
-
+            dt = t_arr - bt
+            if b_idx > 0:
+                rm = (dt >= -0.42) & (dt < 0.0)
+                if _np.any(rm):
+                    u = (dt[rm] + 0.42) / 0.42
+                    rf = 220.0 + (u**2) * 880.0
+                    rn = np_rng.uniform(-1.0, 1.0, size=u.shape[0]) * 0.06 * (u**2)
+                    rt = _np.sin(two_pi * rf * t_arr[rm]) * 0.07 * (u**2)
+                    left[rm] += rt + rn * 0.9
+                    right[rm] += rt + rn * 1.1
+            im = (dt >= 0.0) & (dt < 0.42)
+            if _np.any(im):
+                dti = dt[im]
+                hit_env = _np.exp(-dti * 10.5)
+                sub_f = 95.0 * _np.exp(-dti * 14.0) + 42.0
+                sub = _np.sin(two_pi * sub_f * dti) * 0.28 * hit_env
+                chime = _np.sin(two_pi * chime_f * dti) * 0.14 * _np.exp(-dti * 8.5)
                 if shot_style == "cyberpunk_neon":
-                    # Hans Zimmer sub braam (detuned Reese bass weight)
-                    braam = (math.sin(two_pi * 48.0 * dt) + 0.35 * math.sin(two_pi * 96.0 * dt)) * 0.36 * math.exp(-dt * 4.5)
-                    left += sub + chime * 1.1 + braam
-                    right += sub + chime * 0.9 + braam
+                    braam = (_np.sin(two_pi * 48.0 * dti) + 0.35 * _np.sin(two_pi * 96.0 * dti)) * 0.36 * _np.exp(-dti * 4.5)
+                    left[im] += sub + chime * 1.1 + braam
+                    right[im] += sub + chime * 0.9 + braam
                 elif shot_style == "titanium_minimal":
-                    # Precision low-frequency 42Hz tactile impulse
-                    drop = math.sin(two_pi * 42.0 * dt) * 0.32 * math.exp(-dt * 5.5)
-                    left += sub * 0.8 + drop
-                    right += sub * 0.8 + drop
+                    drop = _np.sin(two_pi * 42.0 * dti) * 0.32 * _np.exp(-dti * 5.5)
+                    left[im] += sub * 0.8 + drop
+                    right[im] += sub * 0.8 + drop
                 else:
-                    left += sub + chime * 1.1
-                    right += sub + chime * 0.9
+                    left[im] += sub + chime * 1.1
+                    right[im] += sub + chime * 0.9
 
-        l_s = int(max(-0.94, min(0.94, left * env)) * 32767)
-        r_s = int(max(-0.94, min(0.94, right * env)) * 32767)
-        struct.pack_into("<hh", frames, i * 4, l_s, r_s)
+        pcm = _np.empty((total_samples, 2), dtype="<i2")
+        pcm[:, 0] = _np.clip(left * env, -0.94, 0.94) * 32767.0
+        pcm[:, 1] = _np.clip(right * env, -0.94, 0.94) * 32767.0
+        frames = pcm.tobytes()
+    else:
+        inv_sr = 1.0 / sample_rate
+        rng = random.Random(42)
+        frames_ba = bytearray(total_samples * 4)  # stereo 16-bit PCM
+
+        for i in range(total_samples):
+            t = i * inv_sr
+            env = 1.0
+            if t < 0.22:
+                env = t / 0.22
+            elif t > duration_sec - 0.55:
+                env = max(0.0, (duration_sec - t) / 0.55)
+
+            seg_idx = min(3, int(t / (duration_sec * 0.25)))
+            f0, f1, f2 = chords[seg_idx]
+
+            pad_l = (
+                math.sin(two_pi * f0 * t) * 0.30
+                + math.sin(two_pi * (f1 * 1.003) * t) * 0.18
+                + math.sin(two_pi * f2 * t) * 0.10
+            )
+            pad_r = (
+                math.sin(two_pi * f0 * t) * 0.30
+                + math.sin(two_pi * (f1 * 0.997) * t) * 0.18
+                + math.sin(two_pi * (f2 * 1.002) * t) * 0.10
+            )
+
+            beat_phase = (t % beat_period) / beat_period
+            duck = 0.68 + 0.32 * min(1.0, beat_phase * 2.5)
+            left_s = pad_l * duck * 0.42
+            right_s = pad_r * duck * 0.42
+
+            if shot_style == "pulse_drop":
+                sub_t = t % beat_period
+                if sub_t < 0.14:
+                    kick_f = 135.0 * math.exp(-sub_t * 28.0) + 46.0
+                    kick = math.sin(two_pi * kick_f * sub_t) * math.exp(-sub_t * 16.0) * 0.34
+                    left_s += kick
+                    right_s += kick
+                hat_t = (t + beat_period * 0.5) % (beat_period * 0.5)
+                if hat_t < 0.03:
+                    hat = (rng.random() * 2.0 - 1.0) * math.exp(-hat_t * 120.0) * 0.09
+                    left_s += hat * 0.85
+                    right_s += hat * 1.15
+            elif shot_style in ("vox_collage", "ink_press"):
+                tick_t = t % (beat_period * 0.5)
+                if tick_t < 0.025:
+                    click = (rng.random() * 2.0 - 1.0) * math.exp(-tick_t * 140.0) * 0.11
+                    left_s += click
+                    right_s += click * 0.7
+
+            for b_idx, bt in enumerate(beat_times):
+                dt = t - bt
+                if b_idx > 0 and -0.42 <= dt < 0.0:
+                    u = (dt + 0.42) / 0.42
+                    riser_f = 220.0 + (u**2) * 880.0
+                    riser_noise = (rng.random() * 2.0 - 1.0) * 0.06 * (u**2)
+                    riser_tone = math.sin(two_pi * riser_f * t) * 0.07 * (u**2)
+                    left_s += riser_tone + riser_noise * 0.9
+                    right_s += riser_tone + riser_noise * 1.1
+                if 0.0 <= dt < 0.42:
+                    hit_env = math.exp(-dt * 10.5)
+                    sub_f = 95.0 * math.exp(-dt * 14.0) + 42.0
+                    sub = math.sin(two_pi * sub_f * dt) * 0.28 * hit_env
+                    chime_f = 523.25 if shot_style not in ("luxury_editorial", "golden_hour_film") else 659.25
+                    chime = math.sin(two_pi * chime_f * dt) * 0.14 * math.exp(-dt * 8.5)
+
+                    if shot_style == "cyberpunk_neon":
+                        braam = (math.sin(two_pi * 48.0 * dt) + 0.35 * math.sin(two_pi * 96.0 * dt)) * 0.36 * math.exp(-dt * 4.5)
+                        left_s += sub + chime * 1.1 + braam
+                        right_s += sub + chime * 0.9 + braam
+                    elif shot_style == "titanium_minimal":
+                        drop = math.sin(two_pi * 42.0 * dt) * 0.32 * math.exp(-dt * 5.5)
+                        left_s += sub * 0.8 + drop
+                        right_s += sub * 0.8 + drop
+                    else:
+                        left_s += sub + chime * 1.1
+                        right_s += sub + chime * 0.9
+
+            l_s = int(max(-0.94, min(0.94, left_s * env)) * 32767)
+            r_s = int(max(-0.94, min(0.94, right_s * env)) * 32767)
+            struct.pack_into("<hh", frames_ba, i * 4, l_s, r_s)
+        frames = bytes(frames_ba)
 
     with io.BytesIO() as bio:
         with wave.open(bio, "wb") as wf:
             wf.setnchannels(2)
             wf.setsampwidth(2)
             wf.setframerate(sample_rate)
-            wf.writeframes(bytes(frames))
+            wf.writeframes(frames)
         wav_file_bytes = bio.getvalue()
 
     _SOUNDTRACK_CACHE[cache_key] = wav_file_bytes
@@ -617,38 +711,57 @@ def _synthesize_formant_wav(
 ) -> None:
     """Zero-dependency vocal resonance fallback synthesizer for headless/CI environments."""
     total_samples = int(duration_sec * sample_rate)
-    frames = bytearray(total_samples * 4)  # 16-bit stereo PCM
     words = [w for w in script.split() if w]
     num_words = max(1, len(words))
     word_len = duration_sec / (num_words * 1.3)
-
     two_pi = 2.0 * math.pi
-    inv_sr = 1.0 / sample_rate
 
-    for i in range(total_samples):
-        t = i * inv_sr
-        local_w_t = t % (duration_sec / num_words)
-
-        env = 0.0
-        if local_w_t < word_len:
-            attack = min(1.0, local_w_t / 0.04)
-            decay = max(0.0, 1.0 - (local_w_t / word_len))
-            env = attack * decay * 0.45
-
-        f0 = 215.0 + 18.0 * math.sin(t * 2.6)
+    if _np is not None and total_samples > 0:
+        t_arr = _np.arange(total_samples, dtype=_np.float64) * (1.0 / sample_rate)
+        local_w_t = t_arr % (duration_sec / num_words)
+        env = _np.zeros(total_samples, dtype=_np.float64)
+        wm = local_w_t < word_len
+        if _np.any(wm):
+            lwt = local_w_t[wm]
+            attack = _np.minimum(1.0, lwt / 0.04)
+            decay = _np.maximum(0.0, 1.0 - (lwt / word_len))
+            env[wm] = attack * decay * 0.45
+        f0 = 215.0 + 18.0 * _np.sin(t_arr * 2.6)
         vocal = (
-            math.sin(two_pi * f0 * t) * 0.45
-            + math.sin(two_pi * (f0 * 3.7) * t) * 0.25
-            + math.sin(two_pi * (f0 * 7.2) * t) * 0.15
+            _np.sin(two_pi * f0 * t_arr) * 0.45
+            + _np.sin(two_pi * (f0 * 3.7) * t_arr) * 0.25
+            + _np.sin(two_pi * (f0 * 7.2) * t_arr) * 0.15
         )
-        sample = int(max(-0.95, min(0.95, vocal * env)) * 32767)
-        struct.pack_into("<hh", frames, i * 4, sample, sample)
+        pcm_1d = (_np.clip(vocal * env, -0.95, 0.95) * 32767.0).astype("<i2")
+        pcm = _np.column_stack((pcm_1d, pcm_1d))
+        raw_frames = pcm.tobytes()
+    else:
+        frames = bytearray(total_samples * 4)
+        inv_sr = 1.0 / sample_rate
+        for i in range(total_samples):
+            t = i * inv_sr
+            local_w_t = t % (duration_sec / num_words)
+            env = 0.0
+            if local_w_t < word_len:
+                attack = min(1.0, local_w_t / 0.04)
+                decay = max(0.0, 1.0 - (local_w_t / word_len))
+                env = attack * decay * 0.45
+
+            f0 = 215.0 + 18.0 * math.sin(t * 2.6)
+            vocal = (
+                math.sin(two_pi * f0 * t) * 0.45
+                + math.sin(two_pi * (f0 * 3.7) * t) * 0.25
+                + math.sin(two_pi * (f0 * 7.2) * t) * 0.15
+            )
+            sample = int(max(-0.95, min(0.95, vocal * env)) * 32767)
+            struct.pack_into("<hh", frames, i * 4, sample, sample)
+        raw_frames = bytes(frames)
 
     with wave.open(str(output_path), "wb") as wf:
         wf.setnchannels(2)
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
-        wf.writeframes(bytes(frames))
+        wf.writeframes(raw_frames)
 
 
 def _cache_voiceover_and_return(
@@ -764,8 +877,8 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(1.0, min(12.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "6.0"))))
-    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "20")))
+    timeout_sec = max(1.0, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.5"))))
+    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "30")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
 
@@ -782,17 +895,21 @@ def _synthesize_edge_tts_mp3(
     if edge_voice != "en-US-JennyNeural":
         candidates.append("en-US-JennyNeural")
 
-    for candidate in candidates:
+    for idx, candidate in enumerate(candidates):
+        t_start = _time.monotonic()
         try:
             try:
                 asyncio.get_running_loop()
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    data = pool.submit(_runner, candidate).result(timeout=timeout_sec + 1.0)
+                    data = pool.submit(_runner, candidate).result(timeout=timeout_sec + 0.5)
             except RuntimeError:
                 data = _runner(candidate)
             if data and len(data) > 256:
                 return data
         except Exception:
+            # If the primary neural call timed out (>1.5s), skip slow secondary retry and trigger instant local fallback
+            if idx == 0 and (_time.monotonic() - t_start) >= min(1.5, timeout_sec * 0.7):
+                break
             continue
 
     _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
@@ -1495,7 +1612,9 @@ def _paste_ken_burns_hero_card(
             [(gx, 0), (gx + band_w, 0), (gx + band_w - card_h * 0.45, card_h), (gx - card_h * 0.45, card_h)],
             fill=(255, 255, 255, int(50 * math.sin(glint_t * math.pi))),
         )
-        resized = Image.alpha_composite(resized.convert("RGBA"), glint_overlay)
+        if resized.mode != "RGBA":
+            resized = resized.convert("RGBA")
+        resized.paste(glint_overlay, (0, 0), glint_overlay)
 
     # Rounded mask (or crisp torn/paper border for Vox Collage / Ink Press / Cyberpunk)
     pad = 12 if shot_style == "vox_collage" else (6 if shot_style == "ink_press" else 4)
@@ -1549,7 +1668,7 @@ def _paste_ken_burns_hero_card(
         card.paste(resized, (pad, pad), mask)
 
     if abs(tilt_deg) > 0.2:
-        card = card.rotate(tilt_deg, resample=Image.Resampling.BICUBIC, expand=True)
+        card = card.rotate(tilt_deg, resample=Image.Resampling.BILINEAR, expand=True)
 
     # Soft drop shadow
     paste_x = int(cx - card.width / 2)
@@ -2640,22 +2759,40 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                     base_draw.line((0, ry, width, ry), fill=(*primary_rgb, 28), width=1)
 
             glow_size = int(min(width, height) * 1.15)
-            glow_primary = _make_glow_sprite(
-                glow_size,
-                primary_rgb,
-                125 if spec.shot_style != "luxury_editorial" else 90,
-            )
-            glow_accent = _make_glow_sprite(int(glow_size * 0.9), accent_rgb, 95)
-            vignette = _make_vignette_overlay(width, height, strength=65 if is_light_ground else 135)
-            grain_tiles = _make_film_grain_tiles(width, height, count=3)
-            cinematic_motes = _make_floating_cinematic_motes(count=28)
-            vo_beats = build_voiceover_beats(spec) if spec.enable_voiceover else []
+            p_alpha = 125 if spec.shot_style != "luxury_editorial" else 90
+            p_key = (glow_size, primary_rgb, p_alpha)
+            glow_primary = _GLOW_CACHE.get(p_key)
+            if glow_primary is None:
+                glow_primary = _make_glow_sprite(glow_size, primary_rgb, p_alpha)
+                if len(_GLOW_CACHE) > 24:
+                    _GLOW_CACHE.clear()
+                _GLOW_CACHE[p_key] = glow_primary
+            a_size = int(glow_size * 0.9)
+            a_key = (a_size, accent_rgb, 95)
+            glow_accent = _GLOW_CACHE.get(a_key)
+            if glow_accent is None:
+                glow_accent = _make_glow_sprite(a_size, accent_rgb, 95)
+                if len(_GLOW_CACHE) > 24:
+                    _GLOW_CACHE.clear()
+                _GLOW_CACHE[a_key] = glow_accent
 
-            finishing_tiles: list[Image.Image] = []
-            for g in grain_tiles:
-                f = vignette.copy()
-                f.paste(g, (0, 0), g)
-                finishing_tiles.append(f)
+            vig_strength = 65 if is_light_ground else 135
+            f_key = (width, height, vig_strength)
+            finishing_tiles = _FINISHING_CACHE.get(f_key)
+            if finishing_tiles is None:
+                vignette = _make_vignette_overlay(width, height, strength=vig_strength)
+                grain_tiles = _make_film_grain_tiles(width, height, count=3)
+                finishing_tiles = []
+                for g in grain_tiles:
+                    f = vignette.copy()
+                    f.paste(g, (0, 0), g)
+                    finishing_tiles.append(f)
+                if len(_FINISHING_CACHE) > 12:
+                    _FINISHING_CACHE.clear()
+                _FINISHING_CACHE[f_key] = finishing_tiles
+
+            cinematic_motes = _make_floating_cinematic_motes(count=20)
+            vo_beats = build_voiceover_beats(spec) if spec.enable_voiceover else []
 
             pad = int(min(width, height) * 0.045)
             layout = _prepare_layout(spec, fonts, width, height, pad)
@@ -2693,7 +2830,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
                 "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
                 "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
-                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.94[a]",
+                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,volume=1.25,alimiter=limit=0.94[a]",
                 "-map",
                 "0:v",
                 "-map",

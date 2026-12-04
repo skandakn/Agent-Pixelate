@@ -2549,7 +2549,7 @@ class CampaignCoordinator:
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "15"))
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "12"))
             valid_preset = (
                 preset
                 if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
