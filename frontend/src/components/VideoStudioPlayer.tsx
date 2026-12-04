@@ -202,7 +202,6 @@ interface VideoStudioPlayerProps {
       enableCharacter?: boolean;
       characterAvatar?: CharacterAvatarId;
       characterPosition?: CharacterPosition;
-      namasteCharacterOverlay?: string | null;
     }
   ) => void;
   videoPipelineRun?: VideoPipelineRun | null;
@@ -1043,9 +1042,6 @@ export function VideoStudioPlayer({
       enableCharacter,
       characterAvatar: "auto",
       characterPosition,
-      namasteCharacterOverlay: enableCharacter
-        ? worldStageRef.current?.getNamasteCharacterOverlay() ?? null
-        : null,
     });
   };
 
@@ -1100,9 +1096,6 @@ export function VideoStudioPlayer({
                   enableCharacter,
                   characterAvatar: selectedAvatar,
                   characterPosition,
-                  namasteCharacterOverlay: enableCharacter
-                    ? worldStageRef.current?.getNamasteCharacterOverlay() ?? null
-                    : null,
                 })
               }
               className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 shadow-sm transition disabled:opacity-50"

@@ -89,7 +89,6 @@ class VideoRenderRequest(BaseModel):
     enable_character: bool = True
     character_avatar: str = "maya"
     character_position: str = "pip_bottom_right"
-    namaste_character_overlay: str | None = Field(default=None, max_length=3_000_000)
 
 
 class VoiceoverSynthesisRequest(BaseModel):
@@ -826,7 +825,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 enable_character=body.enable_character,
                 character_avatar=body.character_avatar,
                 character_position=body.character_position,
-                namaste_character_overlay=body.namaste_character_overlay,
             )
         except KeyError as exc:
             raise HTTPException(

@@ -2441,7 +2441,6 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        namaste_character_overlay: str | None = None,
         fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
@@ -2504,7 +2503,6 @@ class CampaignCoordinator:
             enable_character=enable_character,
             character_avatar=character_avatar,
             character_position=character_position,
-            namaste_character_overlay=namaste_character_overlay,
         )
         shot_list = build_directors_shot_list(spec)
 
@@ -2589,7 +2587,6 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        namaste_character_overlay: str | None = None,
         fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
@@ -2675,7 +2672,6 @@ class CampaignCoordinator:
             enable_character=enable_character,
             character_avatar=character_avatar,
             character_position=character_position,
-            namaste_character_overlay=namaste_character_overlay,
         )
 
         # Persist the newly rendered video atomically onto the campaign's visual_output
