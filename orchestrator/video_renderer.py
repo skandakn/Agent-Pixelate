@@ -15,7 +15,6 @@ and harmonic pads) into a web-ready H.264 MP4 (`yuv420p`, `+faststart`).
 
 from __future__ import annotations
 
-import base64
 import io
 import logging
 import math
