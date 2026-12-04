@@ -139,6 +139,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             band.active_transport,
             data_dir,
         )
+        # Pre-warm self-hosted Piper neural female TTS in the background so cold-start latency stays low
+        from orchestrator.video_renderer import _get_piper_voice
+
+        asyncio.create_task(asyncio.to_thread(_get_piper_voice))
         try:
             yield
         finally:

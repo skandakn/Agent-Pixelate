@@ -879,8 +879,8 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(1.0, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "4.5"))))
-    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "30")))
+    timeout_sec = max(1.0, min(6.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.0"))))
+    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "300")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
 
@@ -894,8 +894,6 @@ def _synthesize_edge_tts_mp3(
         return asyncio.run(_timed())
 
     candidates = [edge_voice]
-    if edge_voice != "en-US-JennyNeural":
-        candidates.append("en-US-JennyNeural")
 
     for idx, candidate in enumerate(candidates):
         t_start = _time.monotonic()
@@ -1281,8 +1279,7 @@ def synthesize_voiceover_audio_bytes(
 
     piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=speed)
     if piper_wav:
-        piper_mp3 = _encode_wav_bytes_to_mp3(piper_wav)
-        result = (piper_mp3, "audio/mpeg") if piper_mp3 else (piper_wav, "audio/wav")
+        result = (piper_wav, "audio/wav")
         if len(_NEURAL_AUDIO_CACHE) >= 64:
             _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
         _NEURAL_AUDIO_CACHE[cache_key] = result

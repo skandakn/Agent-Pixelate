@@ -481,5 +481,8 @@ def test_integration_endpoints_mask_tokens_and_enforce_approval(tmp_path: Path, 
         assert denied.status_code == 403
         assert denied.headers["X-Correlation-ID"] == "corr-publish-test"
         assert "linkedin-private-token" not in denied.text
+        disconnect_resp = client.post("/api/integrations/linkedin/disconnect")
+        assert disconnect_resp.status_code == 200
+        assert disconnect_resp.json()["providers"]["linkedin"]["connected"] is False
     monkeypatch.delenv("LINKEDIN_CLIENT_SECRET", raising=False)
     secrets._cache.pop("LINKEDIN_CLIENT_SECRET", None)

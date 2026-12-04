@@ -163,7 +163,7 @@ class PublisherService:
 
     def disconnect(self, provider: IntegrationProvider) -> IntegrationStatusResponse:
         """Remove a connected provider account and return updated integration status."""
-        self.tokens.delete(provider)
+        self.vault.delete(provider)
         return self.status()
 
     def status(self) -> IntegrationStatusResponse:
