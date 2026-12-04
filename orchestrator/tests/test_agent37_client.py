@@ -123,3 +123,66 @@ async def test_agent37_live_control_and_instance_plane_calls(monkeypatch: pytest
     exec_call = next(c for c in calls if "/exec" in c[1])
     assert create_call[2] == "Bearer a37_live_secret_token"
     assert exec_call[3] == "a37_live_secret_token"
+
+
+@pytest.mark.asyncio
+async def test_agent37_zero_spend_free_control_plane_blocks_paid_instances(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify read-only `/v1/billing` + `/v1/instances` sync stays $0.00 and blocks paid `POST /v1/instances`."""
+    post_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            post_calls.append(request.url.path)
+            return httpx.Response(
+                402,
+                json={"error": {"code": "insufficient_balance", "message": "Balance $0.00"}},
+            )
+        if request.url.path == "/v1/billing" and request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "balance_usd": 0.0,
+                    "tier": 0,
+                    "memory_limit_gb": 32,
+                    "instance_limit": 8,
+                    "auto_top_up": None,
+                    "past_due": False,
+                },
+            )
+        if request.url.path == "/v1/instances" and request.method == "GET":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"ok": True})
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+
+    def mock_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = transport
+        return orig_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+    monkeypatch.setenv("AGENT37_ZERO_SPEND_ONLY", "true")
+
+    client = Agent37Client(api_key="sk_live_zero_spend_test", runtime_enabled=False)
+    health = await client.health_report()
+    assert health.api_key_configured is True
+    assert health.control_plane_connected is True
+    assert health.wallet_balance_usd == 0.0
+    assert health.free_tier_memory_limit_gb == 32
+    assert health.spending_guard_mode == "zero_spend_free_tier"
+    assert health.zero_spend_guarded is True
+
+    # Even a render job stays in local fallback and never sends a paid POST /v1/instances call
+    job = await client.run_campaign_render_job("camp_free_01", "ffmpeg -version")
+    assert job.success is True
+    assert job.sandbox_id.startswith("a37-local-")
+    assert post_calls == []
+
+    # And if a caller explicitly enables paid runtime on a $0.00 account, HTTP 402 trips zero-spend guard cleanly
+    paid_attempt = Agent37Client(api_key="sk_live_zero_spend_test", runtime_enabled=True)
+    job2 = await paid_attempt.run_campaign_render_job("camp_free_02", "ffmpeg -version")
+    assert job2.success is True
+    assert job2.sandbox_id.startswith("a37-local-")
+    assert paid_attempt._zero_spend_tripped is True

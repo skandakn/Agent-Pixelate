@@ -71,6 +71,7 @@ import { VisualShowcaseCard } from "@/components/VisualShowcaseCard";
 import { CopyDeckCard } from "@/components/CopyDeckCard";
 import { SponsorStackIntelPanel } from "@/components/SponsorStackIntelPanel";
 import { PublishPanel } from "@/components/PublishPanel";
+import { CampaignLaunchSummary } from "@/components/CampaignLaunchSummary";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -1078,14 +1079,7 @@ export function CampaignWorkspace() {
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-neutral-900 text-white shadow-sm">
                       <Sparkles className="h-4 w-4" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#1D1D1F]">
-                        {brief?.productName || "Active Campaign"}
-                      </h3>
-                      <p className="text-xs text-neutral-400">
-                        {(brief?.platforms || []).join(" · ")} · {brief?.brandTone || "Minimalist"}
-                      </p>
-                    </div>
+                    <CampaignLaunchSummary brief={brief} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">

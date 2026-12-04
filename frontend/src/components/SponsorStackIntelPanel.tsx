@@ -339,6 +339,14 @@ export function SponsorStackIntelPanel({
                   <dt className="text-neutral-500">Mount Path</dt>
                   <dd className="font-mono text-[#1D1D1F]">{agent37Status?.health.persistentMountPath ?? "/data/campaigns"}</dd>
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-neutral-500">Control Plane</dt>
+                  <dd className="font-mono text-[#1D1D1F]">
+                    {agent37Status?.health.controlPlaneConnected
+                      ? `Connected ($${(agent37Status.health.walletBalanceUsd ?? 0).toFixed(2)} · Zero-Spend Guard)`
+                      : "Local Persistent Volume ($0.00)"}
+                  </dd>
+                </div>
               </dl>
             </div>
             <div className="space-y-2 lg:col-span-7">

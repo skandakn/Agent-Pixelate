@@ -2528,6 +2528,13 @@ export async function fetchAgent37Status(): Promise<{
         persistentMountPath: asStr(h.persistent_mount_path, "/data/campaigns"),
         activeSandboxes: asStrArray(h.active_sandboxes),
         recentJobsCount: asNum(h.recent_jobs_count, 0),
+        controlPlaneConnected: Boolean(h.control_plane_connected),
+        walletBalanceUsd: typeof h.wallet_balance_usd === "number" ? h.wallet_balance_usd : null,
+        freeTierMemoryLimitGb:
+          typeof h.free_tier_memory_limit_gb === "number" ? h.free_tier_memory_limit_gb : null,
+        remoteInstancesCount: asNum(h.remote_instances_count, 0),
+        spendingGuardMode: asStr(h.spending_guard_mode, "local_fallback"),
+        zeroSpendGuarded: Boolean(h.zero_spend_guarded ?? true),
       },
       recentJobs: rawJobs.map((item) => {
         const j = (item as RawRecord) || {};

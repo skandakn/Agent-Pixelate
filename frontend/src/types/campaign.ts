@@ -506,6 +506,12 @@ export interface Agent37HealthReport {
   persistentMountPath: string;
   activeSandboxes: string[];
   recentJobsCount: number;
+  controlPlaneConnected?: boolean;
+  walletBalanceUsd?: number | null;
+  freeTierMemoryLimitGb?: number | null;
+  remoteInstancesCount?: number;
+  spendingGuardMode?: string;
+  zeroSpendGuarded?: boolean;
 }
 
 export interface AdalTraceSpan {

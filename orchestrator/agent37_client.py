@@ -90,6 +90,9 @@ class Agent37LogEntry(BaseModel):
     message: str
 
 
+AGENT37_MINIMUM_PAID_BALANCE_USD = 0.17
+AGENT37_CONTROL_CACHE_TTL_S = 60.0
+
 class Agent37HealthReport(BaseModel):
     """Agent37 integration diagnostics exposed at `/health` and `/api/agent37/status`."""
 
@@ -104,6 +107,12 @@ class Agent37HealthReport(BaseModel):
     persistent_mount_path: str = "/data/campaigns"
     active_sandboxes: list[str] = Field(default_factory=list)
     recent_jobs_count: int = 0
+    control_plane_connected: bool = False
+    wallet_balance_usd: float | None = None
+    free_tier_memory_limit_gb: int | None = None
+    remote_instances_count: int = 0
+    spending_guard_mode: str = "local_fallback"
+    zero_spend_guarded: bool = True
     last_check_at: str = Field(default_factory=_utc_iso)
 
 
@@ -157,7 +166,17 @@ class Agent37Client:
         self.instance_name = instance_name
         self.volume_name = volume_name
         env_flag = os.environ.get("AGENT37_RUNTIME_ENABLED", "false").lower() in ("true", "1", "yes")
+        zero_spend_env = os.environ.get("AGENT37_ZERO_SPEND_ONLY", "true").lower() in ("true", "1", "yes")
         self.runtime_enabled = bool(self.api_key) and (runtime_enabled if runtime_enabled is not None else env_flag)
+        # Paid cloud instance provisioning (POST /v1/instances) is blocked unless explicitly enabled
+        # and funded; read-only control-plane sync (/v1/billing, /v1/instances) stays $0.00 free.
+        self.zero_spend_only = zero_spend_env if runtime_enabled is None else (not runtime_enabled)
+        self._zero_spend_tripped = False
+        self._control_plane_connected = False
+        self._wallet_balance_usd: float | None = None
+        self._free_tier_memory_limit_gb: int | None = None
+        self._remote_instances_count = 0
+        self._last_control_sync_at = 0.0
         self._timeout = timeout_s
         self._active_sandboxes: dict[str, Agent37SandboxStatus] = {}
         self._job_history: list[Agent37JobResult] = []
@@ -200,6 +219,54 @@ class Agent37Client:
             return f"https://{sandbox_id}.agent37.app"
         return self.sandbox_url
 
+    def _can_provision_paid_compute(self) -> bool:
+        """Guard against billing or 402 failures when wallet is unfunded or zero-spend mode is active."""
+        if not self.runtime_enabled or self.zero_spend_only or self._zero_spend_tripped:
+            return False
+        if (
+            self._wallet_balance_usd is not None
+            and self._wallet_balance_usd < AGENT37_MINIMUM_PAID_BALANCE_USD
+        ):
+            return False
+        return True
+
+    async def sync_control_plane(self, *, force: bool = False) -> bool:
+        """Query free, read-only Agent37 control-plane endpoints (`GET /v1/billing`, `GET /v1/instances`).
+
+        Costs $0.00 and requires no credit card; safely skipped when `AGENT37_API_KEY` is unset.
+        """
+        if not self.api_key:
+            self._control_plane_connected = False
+            return False
+        now = time.monotonic()
+        if not force and self._last_control_sync_at and (now - self._last_control_sync_at) < AGENT37_CONTROL_CACHE_TTL_S:
+            return self._control_plane_connected
+
+        self._last_control_sync_at = now
+        try:
+            async with httpx.AsyncClient(timeout=min(self._timeout, 8.0)) as http:
+                billing_resp, instances_resp = await asyncio.gather(
+                    http.get(f"{self.api_base}/billing", headers=self._control_headers),
+                    http.get(f"{self.api_base}/instances", headers=self._control_headers),
+                )
+                if billing_resp.status_code == 200:
+                    bdata = billing_resp.json()
+                    if isinstance(bdata, dict):
+                        if bdata.get("balance_usd") is not None:
+                            self._wallet_balance_usd = float(bdata["balance_usd"])
+                        if bdata.get("memory_limit_gb") is not None:
+                            self._free_tier_memory_limit_gb = int(bdata["memory_limit_gb"])
+                        self._control_plane_connected = True
+                if instances_resp.status_code == 200:
+                    idata = instances_resp.json()
+                    if isinstance(idata, dict) and isinstance(idata.get("data"), list):
+                        self._remote_instances_count = len(idata["data"])
+                        self._control_plane_connected = True
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("agent37.sync_control_plane offline exc=%s", exc)
+            self._control_plane_connected = False
+        return self._control_plane_connected
+
     async def create_sandbox(
         self,
         job_name: str,
@@ -213,7 +280,7 @@ class Agent37Client:
         vol = volume or self.volume_name
         inst = f"{self.instance_name}-{job_name[:18]}-{_short_id(job_name + str(time.time()), 6)}"
 
-        if not self.runtime_enabled:
+        if not self._can_provision_paid_compute():
             mock = _mock_sandbox(inst, tpl, vol)
             self._active_sandboxes[mock.sandbox_id] = mock
             return mock
@@ -233,6 +300,13 @@ class Agent37Client:
                     headers=self._control_headers,
                     json=payload,
                 )
+                if resp.status_code == 402:
+                    self._zero_spend_tripped = True
+                    self._wallet_balance_usd = 0.0
+                    logger.info("agent37.create_sandbox blocked by 402 insufficient_balance — staying in $0.00 zero-spend fallback")
+                    mock = _mock_sandbox(inst, tpl, vol)
+                    self._active_sandboxes[mock.sandbox_id] = mock
+                    return mock
                 resp.raise_for_status()
                 data: dict[str, Any] = resp.json()
         except Exception as exc:  # noqa: BLE001
@@ -473,6 +547,15 @@ class Agent37Client:
 
     async def health_report(self) -> Agent37HealthReport:
         """Build Agent37 health & persistent sandbox status for `/health` and `/api/agent37/status`."""
+        if self.api_key:
+            await self.sync_control_plane()
+        zero_spend_active = not self._can_provision_paid_compute()
+        if self._control_plane_connected and zero_spend_active:
+            guard_mode = "zero_spend_free_tier"
+        elif self._can_provision_paid_compute():
+            guard_mode = "live_compute"
+        else:
+            guard_mode = "local_fallback"
         return Agent37HealthReport(
             runtime_enabled=self.runtime_enabled,
             runtime_mode=os.environ.get("AGENT37_RUNTIME", "gvisor" if self.runtime_enabled else "standard"),
@@ -484,6 +567,12 @@ class Agent37Client:
             volume_name=self.volume_name,
             active_sandboxes=list(self._active_sandboxes.keys()),
             recent_jobs_count=len(self._job_history),
+            control_plane_connected=self._control_plane_connected,
+            wallet_balance_usd=self._wallet_balance_usd,
+            free_tier_memory_limit_gb=self._free_tier_memory_limit_gb,
+            remote_instances_count=self._remote_instances_count,
+            spending_guard_mode=guard_mode,
+            zero_spend_guarded=zero_spend_active,
         )
 
 
