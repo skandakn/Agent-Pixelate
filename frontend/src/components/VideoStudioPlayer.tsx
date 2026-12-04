@@ -663,6 +663,7 @@ export function VideoStudioPlayer({
         paletteHexes,
         audioEnergy: currentAudioEnergy,
         heroImage: heroImageRef.current,
+        showNamasteCharacter: enableCharacter,
       });
       if (worldStage.isWebGLActive() !== isWebGLStage) {
         setIsWebGLStage(worldStage.isWebGLActive());
@@ -732,7 +733,9 @@ export function VideoStudioPlayer({
         sentences[beatIndex % Math.max(1, sentences.length)]?.trim() ||
         effectiveScript.slice(0, 68);
 
-      if (enableCharacter) {
+      const showLegacyCharacter =
+        enableCharacter && !(worldStage.isWebGLActive() && worldStage.hasNamasteCharacter());
+      if (showLegacyCharacter) {
         drawStickmanExplainerScene(ctx, {
           timeMs: effectiveTs,
           progress,
@@ -759,7 +762,7 @@ export function VideoStudioPlayer({
       }
 
       // Optional Classic Corner PiP Presenter Card Overlay
-      if (enableCharacter && showPipOverlay) {
+      if (showLegacyCharacter && showPipOverlay) {
         const charW = Math.round(width * 0.25);
         const charH = Math.round(height * 0.19);
         const charX =

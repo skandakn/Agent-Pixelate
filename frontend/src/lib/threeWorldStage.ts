@@ -13,6 +13,7 @@
  */
 
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { VideoShotStyle } from "@/types/campaign";
 
 export interface ThreeWorldRenderInput {
@@ -27,6 +28,7 @@ export interface ThreeWorldRenderInput {
   paletteHexes: string[];
   audioEnergy: number;
   heroImage: HTMLImageElement | null;
+  showNamasteCharacter?: boolean;
 }
 
 interface StageThemeColors {
@@ -277,6 +279,8 @@ export class ThreeWorldStage {
   private pillars: THREE.Mesh[] = [];
   private satellites: THREE.Mesh[] = [];
   private particles: THREE.Points | null = null;
+  private namasteCharacter: THREE.Group | null = null;
+  private namasteCharacterLoading = false;
   private keyLight: THREE.DirectionalLight | null = null;
   private accentPointLight: THREE.PointLight | null = null;
   private secondaryPointLight: THREE.PointLight | null = null;
@@ -289,6 +293,52 @@ export class ThreeWorldStage {
 
   public isWebGLActive(): boolean {
     return this.renderer !== null && !this.webglFailed;
+  }
+
+  public hasNamasteCharacter(): boolean {
+    return this.namasteCharacter !== null;
+  }
+
+  private loadNamasteCharacter(): void {
+    if (this.namasteCharacterLoading || this.namasteCharacter || !this.scene) return;
+    this.namasteCharacterLoading = true;
+
+    new GLTFLoader().load(
+      "/models/yellow-coat-girl-namaste.gltf",
+      (gltf) => {
+        const model = gltf.scene;
+        const nonRenderableNodes: THREE.Object3D[] = [];
+        model.traverse((object) => {
+          if (object instanceof THREE.Light || object instanceof THREE.Camera) {
+            nonRenderableNodes.push(object);
+          }
+        });
+        nonRenderableNodes.forEach((object) => object.removeFromParent());
+
+        const initialBounds = new THREE.Box3().setFromObject(model);
+        const initialSize = initialBounds.getSize(new THREE.Vector3());
+        if (initialSize.y <= 0) {
+          this.namasteCharacterLoading = false;
+          return;
+        }
+
+        model.scale.setScalar(2.15 / initialSize.y);
+        const scaledBounds = new THREE.Box3().setFromObject(model);
+        const scaledCenter = scaledBounds.getCenter(new THREE.Vector3());
+        model.position.set(-scaledCenter.x, -1.45 - scaledBounds.min.y, -0.15);
+
+        const character = new THREE.Group();
+        character.add(model);
+        character.visible = false;
+        this.scene?.add(character);
+        this.namasteCharacter = character;
+        this.namasteCharacterLoading = false;
+      },
+      undefined,
+      () => {
+        this.namasteCharacterLoading = false;
+      }
+    );
   }
 
   private ensureInitialized(width: number, height: number): boolean {
@@ -509,6 +559,10 @@ export class ThreeWorldStage {
     const renderer = this.renderer!;
     const scene = this.scene!;
     const camera = this.camera!;
+    if (input.showNamasteCharacter) this.loadNamasteCharacter();
+    if (this.namasteCharacter) {
+      this.namasteCharacter.visible = Boolean(input.showNamasteCharacter);
+    }
 
     if (this.canvas && (this.canvas.width !== width || this.canvas.height !== height)) {
       renderer.setSize(width, height, false);
@@ -572,6 +626,10 @@ export class ThreeWorldStage {
     const isVertical = height > width;
     const t = input.timeSec;
     const energy = input.audioEnergy;
+
+    if (this.namasteCharacter) {
+      this.namasteCharacter.position.x = isVertical ? -0.82 : -2.2;
+    }
 
     // Position pedestal + holographic product billboard cleanly away from Stickman & Board
     const targetX = isVertical
@@ -727,6 +785,15 @@ export class ThreeWorldStage {
     if (this.particles) {
       this.particles.geometry.dispose();
       (this.particles.material as THREE.Material).dispose();
+    }
+    if (this.namasteCharacter) {
+      this.namasteCharacter.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          const material = object.material;
+          (Array.isArray(material) ? material : [material]).forEach((entry) => entry.dispose());
+        }
+      });
     }
     if (this.renderer) this.renderer.dispose();
     this.renderer = null;

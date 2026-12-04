@@ -2419,7 +2419,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 20,
+        fps: int = 18,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         req = campaign.request
@@ -2487,7 +2487,7 @@ class CampaignCoordinator:
         async with self._video_semaphore:
             await asyncio.to_thread(render_campaign_video_mp4, spec, out_path)
 
-        width, height = (540, 960) if aspect_ratio == "9:16" else (960, 540)
+        width, height = (405, 720) if aspect_ratio == "9:16" else (720, 405)
         beats_summary = " → ".join(f"{s['beat']} {s['name']}" for s in shot_list)
         vo_tag = f" · VO: {voice.upper()}" if enable_voiceover and voice != "none" else ""
         char_tag = f" · Host: {character_avatar.capitalize()}" if enable_character else ""
@@ -2506,7 +2506,7 @@ class CampaignCoordinator:
             width=width,
             height=height,
             color_tokens=palette,
-            alt_text=f"24fps H.264 cinematic promo video with AI voiceover for {req.brand_name}",
+            alt_text=f"{fps}fps H.264 cinematic promo video with AI voiceover for {req.brand_name}",
         )
 
     async def _render_background_video(
@@ -2527,7 +2527,7 @@ class CampaignCoordinator:
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "20"))
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "18"))
             valid_preset = (
                 preset
                 if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
@@ -2565,7 +2565,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 20,
+        fps: int = 18,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         """Render a fresh on-demand MP4 cut for an existing campaign and persist it."""

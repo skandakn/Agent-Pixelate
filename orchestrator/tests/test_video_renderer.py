@@ -42,6 +42,7 @@ def test_video_render_spec_defaults_and_character_fields():
     assert spec.character_avatar == "maya"
     assert spec.character_position == "pip_bottom_right"
     assert spec.duration_sec == 8.0
+    assert spec.fps == 18
 
 
 def test_build_voiceover_script_and_beats():
