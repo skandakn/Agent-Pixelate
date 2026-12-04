@@ -15,6 +15,7 @@ from orchestrator.config import Settings
 from orchestrator.event_bus import AsyncEventBus
 from orchestrator.main import create_app
 from orchestrator.storage import CampaignStore
+from orchestrator.workflow import _PRODUCT_PHOTO_POOLS
 from shared.schemas import (
     AgentEvent,
     AgentHandle,
@@ -39,6 +40,13 @@ def _sample_request() -> dict:
         "color_palette": ["#0B1020", "#7C3AED", "#EC4899"],
         "num_concepts": 2,
     }
+
+
+def test_footwear_campaign_fallback_avoids_unrelated_nike_branding() -> None:
+    shoe_photo = _PRODUCT_PHOTO_POOLS["footwear_apparel"][0]
+
+    assert "photo-1542291026" not in shoe_photo
+    assert "photo-1687511845973" in shoe_photo
 
 
 def test_campaign_request_strict_validation() -> None:

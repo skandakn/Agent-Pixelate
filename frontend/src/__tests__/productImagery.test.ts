@@ -86,6 +86,22 @@ describe("productImagery & Commercial Poster Engine", () => {
     });
   });
 
+  it("uses an unbranded footwear image for custom shoe campaigns", () => {
+    const shoeBrief: CampaignBrief = {
+      productName: "Veloce Carbon Strider",
+      productDescription:
+        "Featherlight aerospace carbon-plate marathon racing shoes with responsive bio-traction lugs.",
+      targetAudience: "Competitive marathon runners",
+      brandTone: "Bold",
+      platforms: ["Instagram"],
+    };
+    const options = getProductVisualOptions(shoeBrief, "camp_veloce");
+
+    expect(detectProductCategory(shoeBrief)).toBe("footwear_apparel");
+    expect(options[0].imageUrl).not.toContain("photo-1542291026");
+    expect(options[0].imageUrl).toContain("photo-1687511845973");
+  });
+
   it("falls back gracefully for unknown generic products without headphone imagery", () => {
     const genericBrief: CampaignBrief = {
       productName: "Quantum Widget X",

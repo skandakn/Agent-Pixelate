@@ -299,7 +299,7 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Studio Monolith",
         style: "studio",
-        imageUrl: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=85",
+        imageUrl: "https://images.unsplash.com/photo-1687511845973-b6225ffec7e3?auto=format&fit=crop&w=1400&q=85",
         description: "Bold performance sneaker packshot isolated on clean background with dramatic shadow.",
         lighting: "Dual directional studio strobes with crisp rim definition",
         composition: "Dynamic 45° profile showing midsole cushioning and silhouette",
