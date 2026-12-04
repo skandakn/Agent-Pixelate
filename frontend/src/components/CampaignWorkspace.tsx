@@ -71,7 +71,7 @@ import { CopyDeckCard } from "@/components/CopyDeckCard";
 import { SponsorStackIntelPanel } from "@/components/SponsorStackIntelPanel";
 import { PublishPanel } from "@/components/PublishPanel";
 import { CampaignLaunchSummary } from "@/components/CampaignLaunchSummary";
-import { NamasteModelShowcase } from "@/components/NamasteModelShowcase";
+import { NamasteModelShowcase, shouldShowNamasteShowcase } from "@/components/NamasteModelShowcase";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -879,7 +879,7 @@ export function CampaignWorkspace() {
             onLaunch={() => handleLaunch()}
             onCancel={handleCancel}
           />
-          <NamasteModelShowcase />
+          {shouldShowNamasteShowcase(status) && <NamasteModelShowcase />}
         </aside>
 
         {/* Mobile Slide-Over Drawer for Campaign Brief */}

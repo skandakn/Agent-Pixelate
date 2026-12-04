@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import type { CampaignStatus } from "@/types/campaign";
 
 export async function fetchNamasteModel(
   loader: GLTFLoader,
@@ -24,6 +25,10 @@ export function resolveNamasteScene(gltf: GLTF): THREE.Group {
     throw new Error("The 3D model file does not contain a usable scene.");
   }
   return modelScene;
+}
+
+export function shouldShowNamasteShowcase(status: CampaignStatus): boolean {
+  return status !== "idle";
 }
 
 export function removeEmbeddedLightsAndCameras(model: THREE.Group): void {
@@ -85,10 +90,13 @@ export function NamasteModelShowcase() {
 
     const scene = new THREE.Scene();
     scene.background = null;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x9a7555, 2.2));
-    const key = new THREE.DirectionalLight(0xfff3d5, 3.0);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9a7555, 1.25));
+    const key = new THREE.DirectionalLight(0xfff3d5, 1.55);
     key.position.set(3, 5, 5);
     scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+    fill.position.set(-4, 2, 1);
+    scene.add(fill);
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     camera.position.set(0, 1.15, 5.6);
     camera.lookAt(0, -0.15, 0);
@@ -138,11 +146,12 @@ export function NamasteModelShowcase() {
           setLoadError("Model file has no usable 3D bounds.");
           return;
         }
+        // Color using the source model's original coordinates before fitting it to the viewer.
+        colorNamasteCharacter(model);
         model.scale.setScalar(2.45 / size.y);
         const scaled = new THREE.Box3().setFromObject(model);
         const center = scaled.getCenter(new THREE.Vector3());
         model.position.set(-center.x, -1.45 - scaled.min.y, -center.z);
-        colorNamasteCharacter(model);
         modelBaseY = model.position.y;
         scene.add(model);
       })

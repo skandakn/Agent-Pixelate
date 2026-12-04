@@ -4,6 +4,7 @@ import {
   colorNamasteCharacter,
   removeEmbeddedLightsAndCameras,
   resolveNamasteScene,
+  shouldShowNamasteShowcase,
 } from "@/components/NamasteModelShowcase";
 import type { GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three";
@@ -113,5 +114,14 @@ describe("colorNamasteCharacter", () => {
     expect((hand.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("12bfa5");
     expect((pocket.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("fff0d7");
     expect((leg.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("f2b9a1");
+  });
+});
+
+describe("shouldShowNamasteShowcase", () => {
+  it("keeps the model hidden until a campaign is launched", () => {
+    expect(shouldShowNamasteShowcase("idle")).toBe(false);
+    expect(shouldShowNamasteShowcase("running")).toBe(true);
+    expect(shouldShowNamasteShowcase("awaiting_approval")).toBe(true);
+    expect(shouldShowNamasteShowcase("completed")).toBe(true);
   });
 });
