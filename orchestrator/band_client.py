@@ -192,7 +192,7 @@ class BandAdapter:
         return seen
 
     def _auth_headers(self, agent_handle: str | None = None) -> dict[str, str]:
-        """Build Band API authentication headers (`X-API-Key` + Bearer fallback)."""
+        """Build Band API authentication headers (`X-API-Key` for band_* keys; Bearer only for JWTs)."""
         api_key = self.settings.band_api_key
         if agent_handle and agent_handle in self.identities:
             identity_key = self.identities[agent_handle].api_key
@@ -200,6 +200,8 @@ class BandAdapter:
                 api_key = identity_key
         if not api_key:
             return {}
+        if api_key.startswith("band_") or api_key.count(".") != 2:
+            return {"X-API-Key": api_key}
         return {
             "X-API-Key": api_key,
             "Authorization": f"Bearer {api_key}",
@@ -297,10 +299,10 @@ class BandAdapter:
             created = False
             for endpoint in ("/api/v1/agent/chats", "/api/v1/me/chats"):
                 try:
-                    resp = await self._http.post(
-                        endpoint,
-                        headers=self._auth_headers(),
-                        json={
+                    payload_body = (
+                        {"chat": {}}
+                        if endpoint == "/api/v1/agent/chats"
+                        else {
                             "title": room_title,
                             "name": room_title,
                             "participants": participant_ids,
@@ -310,7 +312,12 @@ class BandAdapter:
                                 "brand_name": brand_name,
                                 "scope": "campaign_task",
                             },
-                        },
+                        }
+                    )
+                    resp = await self._http.post(
+                        endpoint,
+                        headers=self._auth_headers(),
+                        json=payload_body,
                     )
                     if resp.status_code < 400:
                         data = resp.json()
