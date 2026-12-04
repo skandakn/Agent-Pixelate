@@ -4,12 +4,74 @@ import {
   adaptBackendCampaignToAssets,
   buildSimulatedSponsorTelemetry,
   buildSimulatedVideoPipelineRun,
+  fetchIntegrationAuthUrl,
+  fetchIntegrationStatus,
   launchCampaignSession,
+  publishCompletedCampaign,
   pingOrchestratorHealth,
   runAutomatedVideoPipeline,
 } from "@/lib/campaignClient";
 
 describe("campaignClient & Asset Builders", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("loads integration status without exposing a raw token and maps account metadata", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example.test");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      providers: {
+        linkedin: {
+          provider: "linkedin", configured: true, connected: true, mode: "live",
+          account_id: "urn:li:person:123", account_label: "Pixelate Member",
+          masked_token: "abcd...xyz", scopes: ["w_member_social"], detail: null,
+        },
+        meta_instagram: { provider: "meta_instagram", configured: false, connected: false, mode: "sandbox_dry_run", scopes: [], detail: "Sandbox" },
+        meta_ads: { provider: "meta_ads", configured: false, connected: false, mode: "sandbox_dry_run", scopes: [], detail: "Sandbox" },
+      },
+      accounts: { meta_ads: [{ id: "act_123", label: "Pixelate Ads" }] },
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const status = await fetchIntegrationStatus();
+    expect(status.providers.linkedin.accountLabel).toBe("Pixelate Member");
+    expect(status.providers.linkedin.maskedToken).toBe("abcd...xyz");
+    expect(status.accounts.meta_ads?.[0].id).toBe("act_123");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.example.test/api/integrations/status");
+    expect(fetchMock.mock.calls[0][1].headers["X-Correlation-ID"]).toBeTruthy();
+  });
+
+  it("requests an OAuth URL and posts selected campaign targets with correlation IDs", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example.test");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        provider: "meta_ads", configured: true,
+        authorization_url: "https://www.facebook.com/dialog/oauth?state=csrf",
+        mode: "sandbox_dry_run", detail: null,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        campaign_id: "camp_publish", correlation_id: "corr-123", receipts: [{
+          channel: "meta_ads_paused", mode: "sandbox_dry_run", status: "sandbox_simulated",
+          external_id: "sandbox_456", campaign_id: null, adset_id: null, ad_id: null,
+          external_url: null, detail: "Sandbox",
+        }],
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const auth = await fetchIntegrationAuthUrl("meta_ads");
+    const receipt = await publishCompletedCampaign("camp_publish", {
+      targets: ["meta_ads_paused"], approval_confirmed: true, creative_index: 1,
+      daily_budget: 20, objective: "traffic", cta: "LEARN_MORE",
+    });
+
+    expect(auth.authorization_url).toContain("facebook.com");
+    expect(receipt.receipts[0].status).toBe("sandbox_simulated");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://api.example.test/api/campaigns/camp_publish/publish");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).targets).toEqual(["meta_ads_paused"]);
+    expect(fetchMock.mock.calls[1][1].headers["X-Correlation-ID"]).toBeTruthy();
+  });
+
   it("builds comprehensive simulated campaign assets for all presets", () => {
     DEMO_PRESETS.forEach((preset) => {
       const assets = buildSimulatedCampaignAssets(preset.brief, "camp_test_sim");

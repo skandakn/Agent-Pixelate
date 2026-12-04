@@ -69,6 +69,74 @@ export type CampaignStatus =
   | "completed"
   | "error";
 
+export type PublishTarget = "linkedin" | "instagram" | "meta_ads_paused";
+export type IntegrationProvider = "linkedin" | "meta_instagram" | "meta_ads";
+export type PublishMode = "live" | "sandbox_dry_run";
+export type MetaAdsObjective = "traffic" | "leads" | "conversions";
+
+export interface IntegrationAccountStatus {
+  provider: IntegrationProvider;
+  configured: boolean;
+  connected: boolean;
+  mode: PublishMode;
+  accountId: string | null;
+  accountLabel: string | null;
+  maskedToken: string | null;
+  scopes: string[];
+  detail: string | null;
+}
+
+export interface IntegrationStatus {
+  providers: Record<IntegrationProvider, IntegrationAccountStatus>;
+  accounts: Partial<Record<IntegrationProvider, Array<Record<string, string>>>>;
+}
+
+export interface PublishReceipt {
+  channel: PublishTarget;
+  mode: PublishMode;
+  status: "published" | "paused_draft" | "sandbox_simulated" | "failed";
+  externalId: string | null;
+  campaignId: string | null;
+  adsetId: string | null;
+  adId: string | null;
+  externalUrl: string | null;
+  detail: string | null;
+}
+
+export interface PublishCampaignRequest {
+  targets: PublishTarget[];
+  approval_confirmed: boolean;
+  creative_index: number;
+  ad_account_id?: string;
+  page_id?: string;
+  daily_budget: number;
+  objective: MetaAdsObjective;
+  cta: string;
+  destination_url?: string;
+  pixel_id?: string;
+  country_code?: string;
+  meta_ad?: {
+    headline: string;
+    primary_text: string;
+    description: string;
+    asset_id?: string;
+  };
+}
+
+export interface PublishCampaignResponse {
+  campaign_id: string;
+  receipts: PublishReceipt[];
+  correlation_id: string;
+}
+
+export interface IntegrationAuthUrl {
+  provider: IntegrationProvider;
+  configured: boolean;
+  authorization_url: string | null;
+  mode: PublishMode;
+  detail: string | null;
+}
+
 export type ConnectionMode = "live" | "mock";
 
 export interface CampaignBrief {

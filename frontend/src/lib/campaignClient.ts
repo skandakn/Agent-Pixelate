@@ -23,8 +23,14 @@ import {
   ContextHandoffPayload,
   FinchSkillCard,
   FinchTelemetrySummary,
+  IntegrationAuthUrl,
+  IntegrationProvider,
+  IntegrationStatus,
   LyzrMarketIntel,
   MetaAdVariant,
+  PublishCampaignRequest,
+  PublishCampaignResponse,
+  PublishReceipt,
   PipelineStage,
   Platform,
   SocialPost,
@@ -43,6 +49,87 @@ import { getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/produc
 import { PosterTheme } from "@/types/campaign";
 
 let discoveredApiBase: string | null = null;
+
+function createCorrelationId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `pixelate-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function integrationRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const { apiBase } = resolveBackendEndpoints();
+  const response = await fetch(`${apiBase}${path}`, {
+    ...init,
+    headers: {
+      "X-Correlation-ID": createCorrelationId(),
+      ...(init?.headers || {}),
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof payload.detail === "string" ? payload.detail : "The publishing request failed.";
+    throw new Error(detail);
+  }
+  return payload as T;
+}
+
+export async function fetchIntegrationStatus(): Promise<IntegrationStatus> {
+  const raw = await integrationRequest<{
+    providers: Record<string, any>;
+    accounts?: Record<string, Array<Record<string, string>>>;
+  }>("/api/integrations/status");
+  const providers = Object.fromEntries(
+    Object.entries(raw.providers || {}).map(([key, provider]) => [key, {
+      provider: provider.provider,
+      configured: Boolean(provider.configured),
+      connected: Boolean(provider.connected),
+      mode: provider.mode,
+      accountId: provider.account_id ?? null,
+      accountLabel: provider.account_label ?? null,
+      maskedToken: provider.masked_token ?? null,
+      scopes: provider.scopes || [],
+      detail: provider.detail ?? null,
+    }])
+  ) as IntegrationStatus["providers"];
+  return { providers, accounts: raw.accounts || {} };
+}
+
+export async function fetchIntegrationAuthUrl(
+  provider: IntegrationProvider
+): Promise<IntegrationAuthUrl> {
+  const raw = await integrationRequest<any>(`/api/integrations/${provider}/auth-url`);
+  return {
+    provider: raw.provider,
+    configured: Boolean(raw.configured),
+    authorization_url: raw.authorization_url ?? null,
+    mode: raw.mode,
+    detail: raw.detail ?? null,
+  };
+}
+
+export async function publishCompletedCampaign(
+  campaignId: string,
+  request: PublishCampaignRequest
+): Promise<PublishCampaignResponse> {
+  const raw = await integrationRequest<any>(
+    `/api/campaigns/${encodeURIComponent(campaignId)}/publish`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) }
+  );
+  const receipts: PublishReceipt[] = (raw.receipts || []).map((receipt: any) => ({
+    channel: receipt.channel,
+    mode: receipt.mode,
+    status: receipt.status,
+    externalId: receipt.external_id ?? null,
+    campaignId: receipt.campaign_id ?? null,
+    adsetId: receipt.adset_id ?? null,
+    adId: receipt.ad_id ?? null,
+    externalUrl: receipt.external_url ?? null,
+    detail: receipt.detail ?? null,
+  }));
+  return {
+    campaign_id: raw.campaign_id,
+    receipts,
+    correlation_id: raw.correlation_id,
+  };
+}
 
 function resolveBackendEndpoints(): { apiBase: string; wsBase: string } {
   const envApi = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");

@@ -16,9 +16,13 @@ import {
   CampaignBrief,
   FinchSkillCard,
   FinchTelemetrySummary,
+  IntegrationStatus,
   LyzrMarketIntel,
+  MetaAdsObjective,
   PipelineStage,
   PosterTheme,
+  PublishReceipt,
+  PublishTarget,
   VideoPipelineRun,
 } from "@/types/campaign";
 import { DEMO_PRESETS } from "@/data/presets";
@@ -58,6 +62,24 @@ export interface CampaignStoreState {
   videoPipelineRun: VideoPipelineRun | null;
   isRunningVideoPipeline: boolean;
 
+  // --- Publishing & external integration state ---
+  integrationStatus: IntegrationStatus | null;
+  publishTargets: PublishTarget[];
+  isPublishing: boolean;
+  publishError: string | null;
+  publishReceipts: PublishReceipt[];
+  publishApprovalConfirmed: boolean;
+  autoPublishAfterApprove: boolean;
+  metaDailyBudget: number;
+  metaCopyVariantIndex: number;
+  metaObjective: MetaAdsObjective;
+  metaCta: string;
+  metaAdAccountId: string;
+  metaPageId: string;
+  metaDestinationUrl: string;
+  metaCountryCode: string;
+  metaPixelId: string;
+
   // --- Commercial Ad Poster Customizer State ---
   selectedCreativeIndex: number;
   selectedStyleIndex: number;
@@ -86,6 +108,16 @@ export interface CampaignStoreState {
   setAdalTraces: (traces: AdalTraceSummary | null) => void;
   setVideoPipelineRun: (run: VideoPipelineRun | null) => void;
   setIsRunningVideoPipeline: (running: boolean) => void;
+  setIntegrationStatus: (status: IntegrationStatus | null) => void;
+  togglePublishTarget: (target: PublishTarget, selected: boolean) => void;
+  setPublishing: (loading: boolean, error?: string | null) => void;
+  setPublishReceipts: (receipts: PublishReceipt[]) => void;
+  setPublishApprovalConfirmed: (confirmed: boolean) => void;
+  setAutoPublishAfterApprove: (enabled: boolean) => void;
+  setMetaAdsConfig: (config: Partial<Pick<CampaignStoreState,
+    "metaDailyBudget" | "metaCopyVariantIndex" | "metaObjective" | "metaCta" | "metaAdAccountId" |
+    "metaPageId" | "metaDestinationUrl" | "metaCountryCode" | "metaPixelId"
+  >>) => void;
   setSelectedCreativeIndex: (idx: number) => void;
   setSelectedStyleIndex: (idx: number) => void;
   setActivePosterTheme: (theme: PosterTheme) => void;
@@ -117,6 +149,22 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
   adalTraces: null,
   videoPipelineRun: null,
   isRunningVideoPipeline: false,
+  integrationStatus: null,
+  publishTargets: [],
+  isPublishing: false,
+  publishError: null,
+  publishReceipts: [],
+  publishApprovalConfirmed: false,
+  autoPublishAfterApprove: false,
+  metaDailyBudget: 20,
+  metaCopyVariantIndex: 0,
+  metaObjective: "traffic",
+  metaCta: "LEARN_MORE",
+  metaAdAccountId: "",
+  metaPageId: "",
+  metaDestinationUrl: "",
+  metaCountryCode: "",
+  metaPixelId: "",
   selectedCreativeIndex: 0,
   selectedStyleIndex: 0,
   activePosterTheme: "billboard",
@@ -171,6 +219,28 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
 
   setIsRunningVideoPipeline: (isRunningVideoPipeline) => set({ isRunningVideoPipeline }),
 
+  setIntegrationStatus: (integrationStatus) => set({ integrationStatus }),
+
+  togglePublishTarget: (target, selected) =>
+    set((state) => ({
+      publishTargets: selected
+        ? state.publishTargets.includes(target)
+          ? state.publishTargets
+          : [...state.publishTargets, target]
+        : state.publishTargets.filter((item) => item !== target),
+      publishError: null,
+    })),
+
+  setPublishing: (isPublishing, publishError = null) => set({ isPublishing, publishError }),
+
+  setPublishReceipts: (publishReceipts) => set({ publishReceipts, publishError: null }),
+
+  setPublishApprovalConfirmed: (publishApprovalConfirmed) => set({ publishApprovalConfirmed }),
+
+  setAutoPublishAfterApprove: (autoPublishAfterApprove) => set({ autoPublishAfterApprove }),
+
+  setMetaAdsConfig: (config) => set(config),
+
   setSelectedCreativeIndex: (selectedCreativeIndex) =>
     set({ selectedCreativeIndex, selectedStyleIndex: 0 }),
 
@@ -206,6 +276,21 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
       adalTraces: null,
       videoPipelineRun: null,
       isRunningVideoPipeline: false,
+      publishTargets: [],
+      isPublishing: false,
+      publishError: null,
+      publishReceipts: [],
+      publishApprovalConfirmed: false,
+      autoPublishAfterApprove: false,
+      metaDailyBudget: 20,
+      metaCopyVariantIndex: 0,
+      metaObjective: "traffic",
+      metaCta: "LEARN_MORE",
+      metaAdAccountId: "",
+      metaPageId: "",
+      metaDestinationUrl: "",
+      metaCountryCode: "",
+      metaPixelId: "",
       selectedCreativeIndex: 0,
       selectedStyleIndex: 0,
       selectedHeadlineIndex: 0,

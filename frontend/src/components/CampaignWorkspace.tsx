@@ -25,6 +25,7 @@ import {
   CharacterAvatarId,
   CharacterPosition,
   ConnectionMode,
+  PublishCampaignRequest,
   VideoAspectRatio,
   VideoPipelineOptions,
   VideoShotStyle,
@@ -57,6 +58,7 @@ import {
   runBandCriticAudit,
   runLyzrAnalyze,
   sendBandRoomMessage,
+  publishCompletedCampaign,
 } from "@/lib/campaignClient";
 import { exportCampaignJson, exportCampaignZip } from "@/lib/exportKit";
 import { useCampaignStore } from "@/store/useCampaignStore";
@@ -68,6 +70,7 @@ import { BandCollaborationRoom } from "@/components/BandCollaborationRoom";
 import { VisualShowcaseCard } from "@/components/VisualShowcaseCard";
 import { CopyDeckCard } from "@/components/CopyDeckCard";
 import { SponsorStackIntelPanel } from "@/components/SponsorStackIntelPanel";
+import { PublishPanel } from "@/components/PublishPanel";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -162,6 +165,7 @@ export function CampaignWorkspace() {
     setVideoPipelineRun,
     isRunningVideoPipeline,
     setIsRunningVideoPipeline,
+    autoPublishAfterApprove,
   } = useCampaignStore();
 
   const { hasOnboarded, preferences, applyPreferencesToBrief, clearPreferences } =
@@ -209,6 +213,7 @@ export function CampaignWorkspace() {
   const [isAnalyzingLyzr, setIsAnalyzingLyzr] = useState(false);
 
   const controllerRef = useRef<CampaignSessionController | null>(null);
+  const autoPublishedCampaignRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!preferMockMode) {
@@ -724,6 +729,58 @@ export function CampaignWorkspace() {
     });
   }, [campaignId, isLiveBackend, events]);
 
+  const handlePublishNow = useCallback(async (approvalConfirmed = false) => {
+    if (!campaignId || !finalAssets) return;
+    const store = useCampaignStore.getState();
+    const metaAd = finalAssets.metaAds[store.metaCopyVariantIndex] ?? finalAssets.metaAds[0];
+    store.setPublishing(true);
+    try {
+      const request: PublishCampaignRequest = {
+        targets: store.publishTargets,
+        approval_confirmed: approvalConfirmed || store.publishApprovalConfirmed,
+        creative_index: store.metaCopyVariantIndex,
+        ad_account_id: store.metaAdAccountId || undefined,
+        page_id: store.metaPageId || undefined,
+        daily_budget: store.metaDailyBudget,
+        objective: store.metaObjective,
+        cta: store.metaCta,
+        destination_url: store.metaDestinationUrl || undefined,
+        pixel_id: store.metaPixelId || undefined,
+        country_code: store.metaCountryCode || undefined,
+        meta_ad: metaAd ? {
+          headline: metaAd.headline,
+          primary_text: metaAd.primaryText,
+          description: metaAd.description,
+          asset_id: finalAssets.creatives[metaAd.creativeIndex]?.id,
+        } : undefined,
+      };
+      const result = await publishCompletedCampaign(campaignId, request);
+      store.setPublishReceipts(result.receipts);
+      store.setPublishing(false);
+    } catch (error) {
+      store.setPublishing(false, error instanceof Error ? error.message : "Publishing failed.");
+    }
+  }, [campaignId, finalAssets]);
+
+  useEffect(() => {
+    autoPublishedCampaignRef.current = null;
+    setDocketApprovalStatus("pending");
+    setApprovalStampTime(null);
+  }, [campaignId, setDocketApprovalStatus, setApprovalStampTime]);
+
+  useEffect(() => {
+    if (
+      !autoPublishAfterApprove ||
+      docketApprovalStatus !== "approved" ||
+      status !== "completed" ||
+      !campaignId ||
+      !finalAssets ||
+      autoPublishedCampaignRef.current === campaignId
+    ) return;
+    autoPublishedCampaignRef.current = campaignId;
+    void handlePublishNow(true);
+  }, [autoPublishAfterApprove, docketApprovalStatus, status, campaignId, finalAssets, handlePublishNow]);
+
   // Approva Action Rail Decision Handlers
   const handleApproveAndShip = () => {
     const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -1163,6 +1220,13 @@ export function CampaignWorkspace() {
                     />
                   </div>
                 </section>
+
+                <PublishPanel
+                  campaignId={campaignId}
+                  assets={finalAssets}
+                  approved={docketApprovalStatus === "approved"}
+                  onPublish={handlePublishNow}
+                />
 
                 {/* Unified 5-Sponsor Platform Intelligence Showcase */}
                 <SponsorStackIntelPanel

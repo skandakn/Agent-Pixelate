@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     orchestrator_host: str = Field(default="0.0.0.0")
     orchestrator_port: int = Field(default=8000)
     orchestrator_public_url: str = Field(default="http://localhost:8000")
+    frontend_public_url: str = Field(default="http://localhost:3000")
     cors_origins: str = Field(
         default="http://localhost:3000,http://127.0.0.1:3000,http://frontend:3000"
     )
@@ -85,6 +86,12 @@ class Settings(BaseSettings):
     gemini_text_model: str = Field(default="gemini-2.5-flash")
     gemini_image_model: str = Field(default="imagen-3.0-generate-002")
     image_provider: str = Field(default="auto")
+
+    # OAuth client identifiers are public; client secrets are resolved through SecretManager.
+    linkedin_client_id: str | None = Field(default=None)
+    linkedin_api_version: str = Field(default="202611")
+    meta_client_id: str | None = Field(default=None)
+    meta_graph_api_version: str = Field(default="v27.0")
 
     # WebSocket keepalive interval
     ws_heartbeat_interval_s: float = Field(default=20.0)

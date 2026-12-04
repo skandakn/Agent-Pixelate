@@ -595,34 +595,69 @@ class BandAdapter:
         remote_message_id: str | None = None
 
         if transport == "band" and self._http is not None and self.settings.band_enabled:
+            band_msg_type = (
+                "error"
+                if event_type in {EventType.AGENT_ERROR, EventType.PUBLISH_FAILED, EventType.POLICY_BLOCKED}
+                else "tool_call"
+                if event_type
+                in {
+                    EventType.ASSET_GENERATED,
+                    EventType.VISUAL_COMPLETED,
+                    EventType.COPY_COMPLETED,
+                    EventType.VIDEO_PIPELINE_STAGE,
+                    EventType.PUBLISH_COMPLETED,
+                    EventType.CAMPAIGN_COMPLETED,
+                }
+                else "thought"
+            )
             try:
-                resp = await self._http.post(
-                    f"/api/v1/agent/chats/{room_id}/messages",
+                ev_resp = await self._http.post(
+                    f"/api/v1/agent/chats/{room_id}/events",
                     headers=self._auth_headers(sender),
                     json={
-                        "content": message,
-                        "body": message,
-                        "sender": sender,
-                        "mentions": mentions,
-                        "metadata": {
-                            "campaign_id": campaign_id,
-                            "event_type": event_type.value,
-                            **(payload or {}),
-                        },
+                        "event": {
+                            "content": f"[{sender}] {message}"[:900],
+                            "message_type": band_msg_type,
+                        }
                     },
                 )
-                if resp.status_code < 400:
-                    data = resp.json()
-                    record = data.get("data", data) if isinstance(data, dict) else {}
-                    if record.get("id"):
-                        remote_message_id = str(record["id"])
-                else:
-                    logger.warning(
-                        "Band message post returned HTTP %s; event still delivered via event bus.",
-                        resp.status_code,
-                    )
+                if ev_resp.status_code < 400:
+                    ev_data = ev_resp.json()
+                    ev_record = ev_data.get("data", ev_data) if isinstance(ev_data, dict) else {}
+                    if isinstance(ev_record, dict) and ev_record.get("id"):
+                        remote_message_id = str(ev_record["id"])
             except httpx.HTTPError as exc:
-                logger.warning("Band message post failed (%s); using local event bus.", exc)
+                logger.debug("Band event post failed (%s); trying /messages endpoint.", exc)
+
+            if remote_message_id is None:
+                try:
+                    resp = await self._http.post(
+                        f"/api/v1/agent/chats/{room_id}/messages",
+                        headers=self._auth_headers(sender),
+                        json={
+                            "content": message,
+                            "body": message,
+                            "sender": sender,
+                            "mentions": mentions,
+                            "metadata": {
+                                "campaign_id": campaign_id,
+                                "event_type": event_type.value,
+                                **(payload or {}),
+                            },
+                        },
+                    )
+                    if resp.status_code < 400:
+                        data = resp.json()
+                        record = data.get("data", data) if isinstance(data, dict) else {}
+                        if isinstance(record, dict) and record.get("id"):
+                            remote_message_id = str(record["id"])
+                    else:
+                        logger.warning(
+                            "Band message post returned HTTP %s; event still delivered via event bus.",
+                            resp.status_code,
+                        )
+                except httpx.HTTPError as exc:
+                    logger.warning("Band message post failed (%s); using local event bus.", exc)
 
         event = AgentEvent(
             event_id=remote_message_id or f"evt_{uuid4().hex[:12]}",

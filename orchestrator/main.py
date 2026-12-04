@@ -21,10 +21,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from agents.adal_harness import AdalFlowTraceExporter
@@ -33,7 +34,12 @@ from orchestrator.agent37_client import Agent37HealthReport, Agent37LogEntry
 from orchestrator.band_client import BandAdapter
 from orchestrator.config import Settings, get_settings
 from orchestrator.event_bus import AsyncEventBus
-from orchestrator.logging_config import RequestTracingMiddleware, setup_structured_logging
+from orchestrator.logging_config import (
+    RequestTracingMiddleware,
+    correlation_id_ctx,
+    setup_structured_logging,
+)
+from orchestrator.publishers import PublishProviderError, PublisherService
 from orchestrator.security import secrets
 from orchestrator.storage import CampaignStore
 from orchestrator.video_renderer import AspectRatio, ShotStyle, synthesize_voiceover_audio_bytes
@@ -59,6 +65,11 @@ from shared.schemas import (
     CampaignResponse,
     CopyOutput,
     EventType,
+    IntegrationProvider,
+    IntegrationStatusResponse,
+    OAuthUrlResponse,
+    PublishRequest,
+    PublishResponse,
     VideoPipelineRequest,
     VideoPipelineRun,
     VisualAsset,
@@ -151,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.event_bus = event_bus
     app.state.band = band
     app.state.coordinator = coordinator
+    app.state.publishers = PublisherService(settings=cfg, store=store)
 
     # CORS middleware for Next.js frontend and Agent37 HTTPS preview origins
     allow_all = "*" in cfg.cors_origin_list
@@ -222,6 +234,133 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def security_audit() -> dict[str, Any]:
         """Audit status of configured provider secrets and encryption readiness without exposing plaintext."""
         return secrets.get_status_report()
+
+    @app.get(
+        "/api/integrations/status",
+        response_model=IntegrationStatusResponse,
+        tags=["integrations"],
+    )
+    async def integration_status() -> IntegrationStatusResponse:
+        """Return readiness and masked account metadata without exposing access tokens."""
+        return app.state.publishers.status()
+
+    @app.get(
+        "/api/integrations/{provider}/auth-url",
+        response_model=OAuthUrlResponse,
+        tags=["integrations"],
+    )
+    async def integration_auth_url(provider: IntegrationProvider) -> OAuthUrlResponse:
+        """Create a one-time CSRF-protected OAuth URL for a supported provider."""
+        return await app.state.publishers.authorization_url(provider)
+
+    @app.get("/api/integrations/{provider}/callback", tags=["integrations"])
+    async def integration_callback(
+        provider: IntegrationProvider,
+        code: str | None = Query(default=None, min_length=1),
+        state: str | None = Query(default=None, min_length=1),
+        error: str | None = Query(default=None),
+    ) -> HTMLResponse:
+        """Validate OAuth state, store the provider token server-side, and close the popup."""
+        if error:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The provider did not authorize this connection.",
+            )
+        if not code or not state:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="OAuth callback is missing its code or state.",
+            )
+        try:
+            await app.state.publishers.handle_callback(provider, code=code, state=state)
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except PublishProviderError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+        frontend_origin = cfg.frontend_public_url.rstrip("/")
+        frontend_origin = f"{urlsplit(frontend_origin).scheme}://{urlsplit(frontend_origin).netloc}"
+        message = json.dumps(
+            {"type": "pixelate:integration-connected", "provider": provider}
+        ).replace("<", "\\u003c")
+        page = (
+            "<!doctype html><html><head><meta charset='utf-8'><title>Connected</title></head>"
+            "<body><main><h1>Account connected</h1>"
+            "<p>You can close this window and return to Agent Pixelate.</p></main>"
+            f"<script>if(window.opener){{window.opener.postMessage({message},{json.dumps(frontend_origin)});window.close();}}</script>"
+            "</body></html>"
+        )
+        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+    @app.post(
+        "/api/campaigns/{campaign_id}/publish",
+        response_model=PublishResponse,
+        tags=["publishing"],
+    )
+    async def publish_campaign(
+        campaign_id: str, payload: PublishRequest
+    ) -> PublishResponse:
+        """Publish approved organic copy and/or create explicitly paused Meta ad drafts."""
+        campaign = await store.get_campaign(campaign_id)
+        if campaign is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Campaign '{campaign_id}' not found.",
+            )
+        correlation_id = correlation_id_ctx.get()
+        try:
+            receipts = await app.state.publishers.publish(
+                campaign,
+                payload,
+                correlation_id=correlation_id,
+                public_base_url=cfg.orchestrator_public_url,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+        # Reuse BAND room events when available; the adapter routes these into the
+        # WebSocket event bus in either live BAND or local fallback mode.
+        for receipt in receipts:
+            event_type = (
+                EventType.PUBLISH_FAILED
+                if receipt.status == "failed"
+                else EventType.PUBLISH_COMPLETED
+            )
+            safe_receipt = receipt.model_dump(mode="json")
+            try:
+                await band.post_room_message(
+                    campaign_id=campaign_id,
+                    room_id=campaign.room_id,
+                    sender="@orchestrator_pixelate",
+                    message=f"{receipt.channel} {receipt.status}",
+                    event_type=event_type,
+                    payload={"receipt": safe_receipt, "correlation_id": correlation_id},
+                    trigger_mentions=False,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to emit publish result into the BAND room",
+                    extra={"structured_data": {"campaign_id": campaign_id, "channel": receipt.channel}},
+                )
+
+        logger.info(
+            "Campaign publish request finished",
+            extra={
+                "structured_data": {
+                    "campaign_id": campaign_id,
+                    "correlation_id": correlation_id,
+                    "channels": [receipt.channel for receipt in receipts],
+                    "statuses": [receipt.status for receipt in receipts],
+                }
+            },
+        )
+        return PublishResponse(
+            campaign_id=campaign_id,
+            receipts=receipts,
+            correlation_id=correlation_id,
+        )
 
     @app.post("/api/voiceover/synthesize", tags=["video"])
     async def synthesize_voiceover(payload: VoiceoverSynthesisRequest) -> Response:

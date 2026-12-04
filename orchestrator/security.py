@@ -88,6 +88,8 @@ class SecretManager:
             "OPENAI_API_KEY",
             "CLERK_SECRET_KEY",
             "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+            "LINKEDIN_CLIENT_SECRET",
+            "META_CLIENT_SECRET",
         ]
         return {
             "provider": self.provider,

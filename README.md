@@ -79,6 +79,7 @@ Built for the **Marketing — Create & Copy** multi-agent track, Agent Pixelate 
 | **Finch (`finchtech.ai`)** | 11 standardized progressive-disclosure `*.SKILL.md` domain modules dynamically exposed to AdaL `FunctionTool`s with trigger routing & invocation telemetry. | [`agents/skill_loader.py`](agents/skill_loader.py), [`agents/skills/`](agents/skills), `/api/finch/skills` |
 | **Lyzr (`lyzr.ai`)** | Pre-launch market intelligence powered by `lyzr-python-sdk` & Studio v3 Inference (`/v3/inference/chat/`) scoring Creative IQ, CTR likelihood, competitor gaps & top copy lift variants. | [`agents/lyzr_harness.py`](agents/lyzr_harness.py), `/api/campaigns/{id}/lyzr/intel`, `/api/campaigns/{id}/lyzr/analyze` |
 | **Agent37 (`agent37.com`)** | Dual-plane cloud sandbox client (`api.agent37.com/v1` Bearer + `*.agent37.app` `X-Agent37-Key`) mounting persistent `/data/campaigns` storage and routing isolated FFmpeg renders. | [`orchestrator/agent37_client.py`](orchestrator/agent37_client.py), [`agent37.yaml`](agent37.yaml), `/api/agent37/status` |
+| **Publish & Ads Connector** | CSRF-protected LinkedIn and Meta OAuth, organic LinkedIn/Instagram publishing, sandbox receipts, and PAUSED-only Meta campaign drafts. | [`orchestrator/publishers.py`](orchestrator/publishers.py), `GET /api/integrations/status`, `POST /api/campaigns/{id}/publish` |
 
 ```mermaid
 sequenceDiagram
@@ -105,6 +106,46 @@ sequenceDiagram
     Copy->>Critic: Auto-trigger Brand QA, WCAG contrast & AdaL Optimizer pass
     Critic->>Room: Stamp SHA-256 Audit Chain + Emit 5-Stack `band_telemetry`
     Orch->>User: Stream WebSocket events & Sponsor Stack Intelligence UI
+```
+
+### Publish & Push to Meta Ads
+
+The Publish panel connects LinkedIn and Meta accounts, lets the director select an organic channel or a Meta Ad copy variant, and records receipts on the campaign. Live delivery requires an approved campaign or an explicit confirmation in the drawer. OAuth tokens stay server-side in the in-memory connection vault; reconnect after an orchestrator restart. Meta campaigns, ad sets, and ads are all created with `PAUSED` status.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Director as Creative Director
+    participant UI as Publish Panel (Zustand)
+    participant API as FastAPI Publish API
+    participant Vault as OAuth Connection Vault
+    participant Provider as LinkedIn / Meta API
+    participant Room as BAND Room & WebSocket
+
+    Director->>UI: Select channel, copy, creative, and approval
+    UI->>API: GET /api/integrations/{provider}/auth-url
+    API-->>UI: OAuth URL with one-time CSRF state
+    Director->>Provider: Authorize requested publishing scopes
+    Provider->>API: GET callback with code and state
+    API->>API: Validate and consume OAuth state
+    API->>Vault: Keep access token in server memory
+    API-->>UI: Notify opener; return masked connection status
+    Director->>UI: Publish Now / Push PAUSED Draft
+    UI->>API: POST /api/campaigns/{id}/publish + X-Correlation-ID
+    API->>API: Check completion, approval, and provider readiness
+    alt Credentials or account are unavailable
+        API-->>UI: sandbox_simulated receipt
+    else LinkedIn or Instagram organic post
+        API->>Provider: Upload media, create post/container, publish
+        Provider-->>API: External post ID and URL
+        API->>Room: Emit publish_completed or publish_failed
+    else Meta Ads draft
+        API->>Provider: Upload creative, create Campaign PAUSED
+        API->>Provider: Create Ad Set PAUSED, then Ad PAUSED
+        Provider-->>API: Campaign, Ad Set, and Ad IDs
+        API->>Room: Emit paused_draft receipt
+    end
+    API-->>UI: Per-channel receipts; tokens remain masked
 ```
 
 ### Automated 5-Stage Video Production Pipeline (`POST /api/campaigns/{id}/video-pipeline`)
@@ -189,6 +230,13 @@ sequenceDiagram
 - Dedicated copy cards for **Instagram** (captions + hashtags) and **LinkedIn** (founder thought leadership).
 - One-click `Copy to Clipboard` actions with toast feedback.
 
+### 6. Publish & Push to Meta Ads
+- Connect LinkedIn and Meta OAuth accounts with one-time state validation; show live or sandbox readiness without returning access tokens.
+- Select LinkedIn posts, Instagram Business media, or a Meta Ads copy/creative variant. The panel includes daily budget, objective, CTA, destination, page, and account inputs.
+- A server-side approval gate protects live publishing. Meta Campaign, Ad Set, and Ad objects are all created as `PAUSED` drafts.
+- Missing OAuth credentials or connected accounts produce clearly labeled sandbox receipts, and each result is emitted into the campaign's BAND/WebSocket room.
+- OAuth tokens are held in process memory and require reconnection after an orchestrator restart. Production multi-instance deployments can replace the connection vault with an encrypted secret-store implementation.
+
 ---
 
 ## 🛠️ Tech Stack, Storage & Repository Structure
@@ -198,6 +246,7 @@ Agent-Pixelate/
 ├── shared/schemas.py                  # Strict Pydantic v2 contracts across Orchestrator, Agents & BAND WS
 ├── orchestrator/                      # FastAPI async backend (Python 3.11/3.12)
 │   ├── main.py                        # REST endpoints, WebSockets, static bundle mount & X-Correlation-ID middleware
+│   ├── publishers.py                  # OAuth state, masked integration status & organic/paused publishing
 │   ├── workflow.py                    # Multi-agent coordinator (@orchestrator, @visual, @copy, @critic)
 │   ├── band_client.py                 # BAND room lifecycle, @mention router & async local fallback bus
 │   ├── band_control_plane.py          # Dual-scope PolicyEngine, FocusProjector, LoopGuard & SHA-256 AuditLedger
@@ -330,6 +379,7 @@ npm run build
 ## 🔒 Security & Best Practices
 
 - **Zero Hardcoded Secrets**: All keys (`GEMINI_API_KEY`, `BAND_API_KEY`, `AGENT37_API_KEY`, `LYZR_API_KEY`, `ADAL_API_KEY`, `FINCH_API_KEY`, `CLERK_SECRET_KEY`) are dynamically resolved from environment variables or secure secret vaults via `SecretManager`.
+- **Publish OAuth Secrets**: Configure `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_API_VERSION`, `META_CLIENT_ID`, `META_CLIENT_SECRET`, and `META_GRAPH_API_VERSION` in the backend environment only. The LinkedIn member URN is loaded from the OAuth profile response.
 - **Automated Credential Masking**: Sensitive tokens are sanitized in all structured JSON logs (`X-Correlation-ID` middleware) and reported masked via `/api/security/audit`.
 - **Defensive Error Boundaries**: Next.js `error.tsx` route boundaries protect `/` and `/onboarding`, paired with `WorkspaceErrorBoundary` inside `CampaignWorkspace`.
 - **CORS & WebSocket Guardrails**: Strict origin validation and keep-alive ping/pong frames on all streaming channels.

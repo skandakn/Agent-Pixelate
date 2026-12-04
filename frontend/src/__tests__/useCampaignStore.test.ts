@@ -243,4 +243,35 @@ describe("useCampaignStore (Zustand Global State)", () => {
     expect(useCampaignStore.getState().videoPipelineRun).toBeNull();
     expect(useCampaignStore.getState().isRunningVideoPipeline).toBe(false);
   });
+
+  it("tracks publish targets, receipts, and approval preferences in the shared store", () => {
+    const state = useCampaignStore.getState();
+    state.togglePublishTarget("linkedin", true);
+    state.togglePublishTarget("meta_ads_paused", true);
+    state.setAutoPublishAfterApprove(true);
+    state.setPublishApprovalConfirmed(true);
+    state.setMetaAdsConfig({ metaDailyBudget: 35, metaObjective: "leads", metaCta: "SIGN_UP" });
+    state.setPublishReceipts([{
+      channel: "meta_ads_paused",
+      mode: "sandbox_dry_run",
+      status: "sandbox_simulated",
+      externalId: "sandbox_123",
+      campaignId: null,
+      adsetId: null,
+      adId: null,
+      externalUrl: null,
+      detail: "No external request was sent.",
+    }]);
+
+    expect(useCampaignStore.getState().publishTargets).toEqual(["linkedin", "meta_ads_paused"]);
+    expect(useCampaignStore.getState().publishReceipts[0].externalId).toBe("sandbox_123");
+    expect(useCampaignStore.getState().metaObjective).toBe("leads");
+    expect(useCampaignStore.getState().autoPublishAfterApprove).toBe(true);
+
+    useCampaignStore.getState().resetSession();
+    expect(useCampaignStore.getState().publishTargets).toEqual([]);
+    expect(useCampaignStore.getState().publishReceipts).toEqual([]);
+    expect(useCampaignStore.getState().publishApprovalConfirmed).toBe(false);
+    expect(useCampaignStore.getState().autoPublishAfterApprove).toBe(false);
+  });
 });
