@@ -757,7 +757,7 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(0.8, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.2"))))
+    timeout_sec = max(0.8, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "1.5"))))
     cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "120")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
@@ -2538,7 +2538,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         raise RuntimeError("ffmpeg binary not found on PATH; cannot encode MP4 video.")
 
     # Crisp 960x540 (16:9) / 540x960 (9:16) @ 24fps — sharp cinema output with fast CPU encode
-    width, height = (540, 960) if spec.aspect_ratio == "9:16" else (960, 540)
+    width, height = (432, 768) if spec.aspect_ratio == "9:16" else (768, 432)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
 
     palette = spec.palette if len(spec.palette) >= 3 else ["#09090B", "#8B5CF6", "#06B6D4", "#F8FAFC"]

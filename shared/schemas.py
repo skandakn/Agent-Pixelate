@@ -69,6 +69,8 @@ class EventType(str, Enum):
     VISUAL_COMPLETED = "visual_completed"
     COPY_COMPLETED = "copy_completed"
     CAMPAIGN_COMPLETED = "campaign_completed"
+    PUBLISH_COMPLETED = "publish_completed"
+    PUBLISH_FAILED = "publish_failed"
     AGENT_ERROR = "agent_error"
     HEARTBEAT = "heartbeat"
 
@@ -333,7 +335,7 @@ class VideoPipelineRequest(BaseModel):
     character_avatar: str = Field(default="auto", max_length=32)
     character_position: str = Field(default="pip_bottom_right", max_length=32)
     fps: int = Field(default=20, ge=12, le=30)
-    duration_sec: float = Field(default=12.0, ge=4.0, le=24.0)
+    duration_sec: float = Field(default=10.0, ge=4.0, le=24.0)
 
 
 class VideoPipelineStageState(BaseModel):
@@ -410,6 +412,101 @@ class CampaignResponse(BaseModel):
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+
+
+PublishTarget = Literal["linkedin", "instagram", "meta_ads_paused"]
+IntegrationProvider = Literal["linkedin", "meta_instagram", "meta_ads"]
+MetaAdsObjective = Literal["traffic", "leads", "conversions"]
+
+
+class IntegrationAccountStatus(BaseModel):
+    """Safe integration view; credentials are only represented by a mask."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: IntegrationProvider
+    configured: bool = False
+    connected: bool = False
+    mode: Literal["live", "sandbox_dry_run"] = "sandbox_dry_run"
+    account_id: str | None = None
+    account_label: str | None = None
+    masked_token: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    detail: str | None = None
+
+
+class IntegrationStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    providers: dict[str, IntegrationAccountStatus]
+    accounts: dict[str, list[dict[str, str]]] = Field(default_factory=dict)
+
+
+class OAuthUrlResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: IntegrationProvider
+    configured: bool
+    authorization_url: str | None = None
+    mode: Literal["live", "sandbox_dry_run"] = "sandbox_dry_run"
+    detail: str | None = None
+
+
+class MetaAdCopySelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    headline: str = Field(..., min_length=1, max_length=240)
+    primary_text: str = Field(..., min_length=1, max_length=4000)
+    description: str = Field(default="", max_length=1000)
+    asset_id: str | None = Field(default=None, max_length=200)
+
+
+class PublishRequest(BaseModel):
+    """Explicit user-selected targets and options for a completed campaign."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    targets: list[PublishTarget] = Field(..., min_length=1)
+    approval_confirmed: bool = False
+    creative_index: int = Field(default=0, ge=0, le=50)
+    ad_account_id: str | None = Field(default=None, max_length=80)
+    page_id: str | None = Field(default=None, max_length=80)
+    daily_budget: float = Field(default=20.0, gt=0, le=100000)
+    objective: MetaAdsObjective = "traffic"
+    cta: str = Field(default="LEARN_MORE", min_length=1, max_length=60)
+    destination_url: str | None = Field(default=None, max_length=2048)
+    pixel_id: str | None = Field(default=None, max_length=80)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$")
+    meta_ad: MetaAdCopySelection | None = None
+
+    @field_validator("targets")
+    @classmethod
+    def unique_targets(cls, value: list[PublishTarget]) -> list[PublishTarget]:
+        if len(value) != len(set(value)):
+            raise ValueError("Publish targets must be unique.")
+        return value
+
+
+class PublishReceipt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel: PublishTarget
+    mode: Literal["live", "sandbox_dry_run"]
+    status: Literal["published", "paused_draft", "sandbox_simulated", "failed"]
+    external_id: str | None = None
+    campaign_id: str | None = None
+    adset_id: str | None = None
+    ad_id: str | None = None
+    external_url: str | None = None
+    detail: str | None = None
+
+
+class PublishResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    campaign_id: str
+    receipts: list[PublishReceipt]
+    correlation_id: str
 
 
 class CampaignGenerateResponse(BaseModel):
