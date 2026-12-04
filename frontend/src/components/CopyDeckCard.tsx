@@ -200,9 +200,17 @@ export function CopyDeckCard({
                         <p className="text-sm font-semibold text-[#1D1D1F]">
                           {post.hook}
                         </p>
-                        <p className="whitespace-pre-line text-xs leading-relaxed text-neutral-600">
-                          {post.body}
-                        </p>
+                        <div className="space-y-2.5 text-xs leading-relaxed text-neutral-600">
+                          {post.body
+                            .split(/\n{2,}/)
+                            .map((para) => para.trim())
+                            .filter(Boolean)
+                            .map((para, paraIdx) => (
+                              <p key={paraIdx} className="whitespace-pre-line">
+                                {para}
+                              </p>
+                            ))}
+                        </div>
                         <div className="rounded-lg bg-neutral-100/60 p-2 text-xs text-neutral-700">
                           <span className="font-medium text-neutral-900">
                             CTA:{" "}

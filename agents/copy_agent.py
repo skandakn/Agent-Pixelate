@@ -432,6 +432,7 @@ class CopyAgent:
                 "- Each `platform_copies` item MUST have exact keys: `platform`, `headline`, "
                 "`subheadline`, `body_copy`, `call_to_action`, `hashtags`, `linked_asset_id`.\n"
                 "- Copy MUST explicitly echo visual motifs, color mood, or lighting from @visual_pixelate.\n"
+                "- For `linkedin`, `body_copy` MUST contain at least 2 substantial paragraphs separated by `\\n\\n`.\n"
                 "- Include a `paid_ad` entry structured with AIDA/PAS (Primary Text + high-converting CTA).\n"
                 "- Zero generic AI clichés."
             ),

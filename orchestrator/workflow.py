@@ -2248,6 +2248,8 @@ class CampaignCoordinator:
                 "You are @copy_pixelate, an elite direct-response copywriter collaborating in a BAND room. "
                 "Write concrete, human copy without AI clichés ('game-changer', 'elevate', 'unleash', 'delve into', "
                 "'not just X, it's Y', or excessive em-dashes). Keep Instagram hooks under 125 characters. "
+                "For LinkedIn (platform 'linkedin'), body_copy MUST be AT LEAST TWO substantial paragraphs separated by '\\n\\n' "
+                "(opening audience/industry insight paragraph, product proof/craft paragraph, and outcome-focused takeaway). "
                 "Return ONLY valid JSON with keys: "
                 '"campaign_tagline" (string, punchy <120 chars), '
                 '"brand_voice_summary" (string), '
@@ -2279,6 +2281,22 @@ class CampaignCoordinator:
                 )
                 headline, _ = clean_ai_slop(str(item.get("headline") or f"Meet {req.brand_name}")[:230])
                 body, _ = clean_ai_slop(str(item.get("body_copy") or req.product_description)[:3900])
+                if platform == "linkedin":
+                    paras = [p.strip() for p in re.split(r"\n{2,}", body) if p.strip()]
+                    if len(paras) < 2:
+                        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", body) if s.strip()]
+                        if len(sentences) >= 2:
+                            split_idx = max(1, len(sentences) // 2)
+                            paras = [" ".join(sentences[:split_idx]), " ".join(sentences[split_idx:])]
+                        else:
+                            paras = [
+                                body,
+                                (
+                                    f"Engineered for {req.target_audience} with a {req.brand_tone.lower()} discipline, "
+                                    f"{req.brand_name} is built to {req.campaign_goal.lower()} while keeping every workflow tactile and measurable."
+                                ),
+                            ]
+                    body = "\n\n".join(paras)
                 cta, _ = clean_ai_slop(str(item.get("call_to_action") or "Explore Now")[:150])
                 sub, _ = clean_ai_slop(str(item.get("subheadline") or req.campaign_goal)[:390])
                 raw_tags = item.get("hashtags") if isinstance(item.get("hashtags"), list) else []
@@ -2334,9 +2352,11 @@ class CampaignCoordinator:
             if platform == "linkedin":
                 headline = f"Rethinking the standard with {req.brand_name}"
                 body = (
-                    f"Built for {req.target_audience}: {req.product_description}\n\n"
-                    f"Engineered with a {req.brand_tone.lower()} design philosophy to "
-                    f"{req.campaign_goal.lower()} without compromise."
+                    f"Most launches blend into the feed because the product story is buried under noise. "
+                    f"Built specifically for {req.target_audience}, {req.brand_name} starts from concrete craft: {req.product_description}\n\n"
+                    f"Instead of generic templates, every detail pairs a {req.brand_tone.lower()} design philosophy "
+                    f"with focused utility so teams see the value within seconds.\n\n"
+                    f"The goal is clear: {req.campaign_goal}—giving {req.target_audience} a sharper, faster standard from day one."
                 )
             elif platform == "meta_ads":
                 headline = f"{req.brand_name} — Built for {req.brand_tone} Impact"
@@ -2421,6 +2441,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
+        namaste_character_overlay: str | None = None,
         fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
@@ -2483,6 +2504,7 @@ class CampaignCoordinator:
             enable_character=enable_character,
             character_avatar=character_avatar,
             character_position=character_position,
+            namaste_character_overlay=namaste_character_overlay,
         )
         shot_list = build_directors_shot_list(spec)
 
@@ -2567,6 +2589,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
+        namaste_character_overlay: str | None = None,
         fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
@@ -2652,6 +2675,7 @@ class CampaignCoordinator:
             enable_character=enable_character,
             character_avatar=character_avatar,
             character_position=character_position,
+            namaste_character_overlay=namaste_character_overlay,
         )
 
         # Persist the newly rendered video atomically onto the campaign's visual_output
