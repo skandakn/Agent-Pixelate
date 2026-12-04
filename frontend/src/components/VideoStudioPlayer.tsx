@@ -119,12 +119,12 @@ const DIRECTOR_BEATS = [
 type VoiceoverPresetId =
   | "auto"
   | "zira"
+  | "michelle"
   | "emma"
-  | "sonia"
+  | "jenny"
   | "aria"
-  | "david"
-  | "brian"
-  | "steffan";
+  | "sonia"
+  | "clara";
 
 const VOICEOVER_PRESETS: {
   id: VoiceoverPresetId;
@@ -136,49 +136,49 @@ const VOICEOVER_PRESETS: {
       id: "auto",
       label: "Adaptive Auto",
       tag: "Tone Matched",
-      desc: "Auto-selects vocal persona tailored to product story",
+      desc: "Auto-selects soft human female voice tailored to your story",
     },
     {
       id: "zira",
-      label: "Jenny // Friendly Warm",
-      tag: "Light & Warm",
-      desc: "Smooth, approachable lifestyle & brand storyteller",
+      label: "Ava // Soft Human",
+      tag: "Warm & Natural",
+      desc: "Warm, breathy human-like studio narrator for flagship spots",
+    },
+    {
+      id: "michelle",
+      label: "Michelle // Velvet Soft",
+      tag: "Calm & Gentle",
+      desc: "Soft-spoken, soothing luxury & lifestyle commercial cadence",
     },
     {
       id: "emma",
-      label: "Emma // Crisp Creator",
+      label: "Emma // Conversational",
       tag: "Social UGC",
-      desc: "Bright, upbeat short-form Reels & Shorts delivery",
+      desc: "Natural, expressive female creator voice for Reels & Shorts",
     },
     {
-      id: "sonia",
-      label: "Sonia // British Luxury",
-      tag: "Editorial",
-      desc: "Calm, refined UK studio cadence for premium brands",
+      id: "jenny",
+      label: "Jenny // Friendly Warm",
+      tag: "Comfort & Warm",
+      desc: "Smooth, reassuring everyday brand storytelling voice",
     },
     {
       id: "aria",
       label: "Aria // Storyteller",
       tag: "Narrative",
-      desc: "Balanced, smooth 4-act commercial narration",
+      desc: "Poised, clear 4-act commercial narration",
     },
     {
-      id: "david",
-      label: "Andrew // Tech Founder",
-      tag: "Confident",
-      desc: "Clear, grounded product & SaaS keynote voice",
+      id: "sonia",
+      label: "Sonia // Soft British",
+      tag: "Editorial",
+      desc: "Calm, refined UK studio voice for minimalist & luxury brands",
     },
     {
-      id: "brian",
-      label: "Brian // Deep Cinema",
-      tag: "Trailer",
-      desc: "Rich, resonant cinematic launch announcer",
-    },
-    {
-      id: "steffan",
-      label: "Steffan // Launch Host",
-      tag: "High Energy",
-      desc: "Fast-paced, energetic product drop presenter",
+      id: "clara",
+      label: "Clara // Studio Silk",
+      tag: "Clean Studio",
+      desc: "Clear, gentle product walkthrough & SaaS explainer voice",
     },
   ];
 
@@ -410,35 +410,23 @@ export function VideoStudioPlayer({
         }
 
         const utter = new SpeechSynthesisUtterance(scriptText);
-        const isMaleVoice =
-          selectedVoice === "david" ||
-          selectedVoice === "brian" ||
-          selectedVoice === "steffan";
-        if (isMaleVoice) {
-          const male = voices.find((v) =>
-            /david|andrew|brian|steffan|guy|male|mark/i.test(v.name)
-          );
-          if (male) utter.voice = male;
-          utter.pitch = selectedVoice === "brian" ? 0.94 : selectedVoice === "steffan" ? 1.08 : 1.03;
-        } else {
-          const female =
-            voices.find((v) =>
-              /sonia|emma|zira|aria|jenny|samantha|hazel|susan|eva|libby|natasha|clara|victoria|karen|moira|tessa|fiona|veena|raveena|heera|kalpana|female|woman/i.test(
+        const female =
+          voices.find((v) =>
+            /ava|michelle|sonia|emma|zira|aria|jenny|samantha|hazel|susan|eva|libby|natasha|clara|victoria|karen|moira|tessa|fiona|veena|raveena|heera|kalpana|female|woman/i.test(
+              v.name
+            )
+          ) ||
+          voices.find(
+            (v) =>
+              !/david|mark|george|ryan|andrew|brian|steffan|guy|male|daniel|alex|fred/i.test(
                 v.name
               )
-            ) ||
-            voices.find(
-              (v) =>
-                !/david|mark|george|ryan|andrew|brian|steffan|guy|male|daniel|alex|fred/i.test(
-                  v.name
-                )
-            );
-          if (female) utter.voice = female;
-          utter.pitch = selectedVoice === "sonia" ? 1.04 : 1.1;
-        }
+          );
+        if (female) utter.voice = female;
+        utter.pitch = selectedVoice === "sonia" || selectedVoice === "michelle" ? 1.01 : 1.04;
 
-        const speedOffset = selectedVoice === "emma" || selectedVoice === "steffan" ? 1.03 : 0.98;
-        utter.rate = Math.min(1.08, Math.max(0.92, playbackSpeed * speedOffset));
+        const speedOffset = selectedVoice === "emma" ? 0.98 : 0.95;
+        utter.rate = Math.min(1.04, Math.max(0.88, playbackSpeed * speedOffset));
         utter.volume = volume;
         utter.onend = () => {
           setIsAuditioning(false);
@@ -457,7 +445,7 @@ export function VideoStudioPlayer({
         return false;
       }
     },
-    [brief.brandTone, enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume]
+    [enableVoiceover, isMuted, playbackSpeed, selectedVoice, volume]
   );
 
   // Real Cross-Platform Narration Engine: Neural Backend TTS -> AnalyserNode + Web Speech fallback

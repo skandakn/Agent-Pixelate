@@ -523,7 +523,7 @@ export function buildSimulatedCampaignAssets(
       durationSec: 8,
       promptSummary: `Cinematic 24fps promo with ${primaryHex} & ${accentHex} lighting, Ken Burns hero framing, and AI voiceover narration.`,
       hasVoiceover: true,
-      voiceName: tone === "Bold" ? "David Executive" : "Aria Studio",
+      voiceName: tone === "Luxury" ? "Sonia Soft British" : "Ava Soft Human",
       voiceoverScript: `Introducing ${brief.productName}. Built for ${audience.slice(0, 40)}. ${isDigital ? `${domainCta} today.` : "Experience the drop today."}`,
     },
     {
@@ -536,7 +536,7 @@ export function buildSimulatedCampaignAssets(
       promptSummary:
         "Vertical 9:16 kinetic reveal with beat-synced shockwave cuts, brand swatch token rail, and high-energy narration.",
       hasVoiceover: true,
-      voiceName: "David Executive",
+      voiceName: "Ava Soft Human",
       voiceoverScript: `${brief.productName}: Cut through the noise. Available now.`,
     },
   ];

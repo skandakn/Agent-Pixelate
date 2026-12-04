@@ -635,7 +635,7 @@ def _synthesize_formant_wav(
             decay = max(0.0, 1.0 - (local_w_t / word_len))
             env = attack * decay * 0.45
 
-        f0 = 135.0 + 15.0 * math.sin(t * 3.0)
+        f0 = 215.0 + 18.0 * math.sin(t * 2.6)
         vocal = (
             math.sin(two_pi * f0 * t) * 0.45
             + math.sin(two_pi * (f0 * 3.7) * t) * 0.25
@@ -663,20 +663,27 @@ def _cache_voiceover_and_return(
     return False
 
 
-# Curated Neural Voice Personas (voice_id -> (edge_tts_name, pitch, rate_delta_pct, is_male))
+# Curated Soft Human Female Neural Voice Personas (voice_id -> (edge_tts_name, pitch, rate_delta_pct, is_male))
+# Every preset resolves to a warm, soft-spoken female neural voice with natural human cadence.
 VOICE_PROFILES: dict[str, tuple[str, str, int, bool]] = {
-    "maya": ("en-US-AvaNeural", "+0Hz", -4, False),
-    "zira": ("en-US-AvaNeural", "+0Hz", -4, False),
-    "jenny": ("en-US-JennyNeural", "+0Hz", -3, False),
-    "aria": ("en-US-AriaNeural", "+0Hz", -3, False),
-    "emma": ("en-US-EmmaNeural", "+0Hz", -2, False),
-    "sonia": ("en-GB-SoniaNeural", "+0Hz", -4, False),
-    "leo": ("en-US-AndrewNeural", "+0Hz", 1, True),
-    "david": ("en-US-AndrewNeural", "+0Hz", 1, True),
-    "andrew": ("en-US-AndrewNeural", "+0Hz", 1, True),
-    "brian": ("en-US-BrianNeural", "-2Hz", -2, True),
-    "pixel": ("en-US-SteffanNeural", "+2Hz", 4, True),
-    "steffan": ("en-US-SteffanNeural", "+2Hz", 4, True),
+    "auto": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "ava": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "maya": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "zira": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "michelle": ("en-US-MichelleNeural", "-1Hz", -5, False),
+    "jenny": ("en-US-JennyNeural", "+0Hz", -4, False),
+    "aria": ("en-US-AriaNeural", "+0Hz", -4, False),
+    "emma": ("en-US-EmmaMultilingualNeural", "+0Hz", -3, False),
+    "sonia": ("en-GB-SoniaNeural", "-1Hz", -5, False),
+    "clara": ("en-CA-ClaraNeural", "+0Hz", -4, False),
+    "natasha": ("en-AU-NatashaNeural", "+0Hz", -4, False),
+    # Legacy aliases mapped cleanly to soft female human voices (no male voices)
+    "leo": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "david": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "andrew": ("en-US-AvaMultilingualNeural", "-1Hz", -5, False),
+    "brian": ("en-US-MichelleNeural", "-1Hz", -5, False),
+    "pixel": ("en-US-EmmaMultilingualNeural", "+0Hz", -3, False),
+    "steffan": ("en-US-EmmaMultilingualNeural", "+0Hz", -3, False),
 }
 
 EDGE_VOICE_MAP: dict[str, str] = {k: v[0] for k, v in VOICE_PROFILES.items()}
@@ -685,16 +692,16 @@ _NEURAL_AUDIO_CACHE: dict[tuple[str, str, str, float], tuple[bytes, str]] = {}
 
 
 def resolve_voice_prosody(voice: str = "zira", brand_tone: str = "Bold") -> tuple[str, str, int, bool]:
-    """Return `(edge_voice_id, pitch, rate_delta_pct, is_male)` for a voice preset or tone."""
+    """Return `(edge_voice_id, pitch, rate_delta_pct, is_male)` for a soft female voice preset or tone."""
     normalized = (voice or "zira").strip().lower()
-    if normalized in VOICE_PROFILES:
+    if normalized != "auto" and normalized in VOICE_PROFILES:
         return VOICE_PROFILES[normalized]
     tone_lower = (brand_tone or "").lower()
     if any(k in tone_lower for k in ("minimal", "luxury", "editorial", "warm")):
-        return VOICE_PROFILES["sonia"] if "lux" in tone_lower else VOICE_PROFILES["zira"]
-    if any(k in tone_lower for k in ("tech", "bold", "electric", "kinetic")):
-        return VOICE_PROFILES["zira"]
-    return VOICE_PROFILES["aria"]
+        return VOICE_PROFILES["sonia"] if "lux" in tone_lower else VOICE_PROFILES["ava"]
+    if any(k in tone_lower for k in ("playful", "casual", "social", "gen")):
+        return VOICE_PROFILES["emma"]
+    return VOICE_PROFILES["ava"]
 
 
 def resolve_edge_voice(voice: str = "zira", brand_tone: str = "Bold") -> str:
@@ -758,33 +765,38 @@ def _synthesize_edge_tts_mp3(
         return None
 
     timeout_sec = max(1.0, min(12.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "6.0"))))
-    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "120")))
+    cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "20")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
 
-    def _runner() -> bytes:
+    def _runner(target_voice: str) -> bytes:
         async def _timed() -> bytes:
             return await asyncio.wait_for(
-                _stream_edge_tts_bytes(clean_script, edge_voice, rate=rate_str, pitch=pitch),
+                _stream_edge_tts_bytes(clean_script, target_voice, rate=rate_str, pitch=pitch),
                 timeout=timeout_sec,
             )
 
         return asyncio.run(_timed())
 
-    try:
+    candidates = [edge_voice]
+    if edge_voice != "en-US-JennyNeural":
+        candidates.append("en-US-JennyNeural")
+
+    for candidate in candidates:
         try:
-            asyncio.get_running_loop()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                data = pool.submit(_runner).result(timeout=timeout_sec + 0.8)
-        except RuntimeError:
-            data = _runner()
-        if data and len(data) > 256:
-            return data
-        _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
-        return None
-    except Exception:
-        _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
-        return None
+            try:
+                asyncio.get_running_loop()
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    data = pool.submit(_runner, candidate).result(timeout=timeout_sec + 1.0)
+            except RuntimeError:
+                data = _runner(candidate)
+            if data and len(data) > 256:
+                return data
+        except Exception:
+            continue
+
+    _EDGE_TTS_COOLDOWN_UNTIL = _time.monotonic() + cooldown_sec
+    return None
 
 
 def prepare_shared_video_audio(spec: VideoRenderSpec) -> dict[str, object]:
@@ -877,7 +889,7 @@ def inspect_mp4_artifact(mp4_path: Path) -> dict[str, object]:
 
 
 def _convert_audio_bytes_to_wav(audio_bytes: bytes, suffix: str, output_wav_path: Path) -> bool:
-    """Transcode compressed TTS bytes (e.g. MP3) into 22.05 kHz mono PCM WAV via ffmpeg."""
+    """Transcode compressed neural TTS bytes (e.g. MP3) into 44.1 kHz mono PCM WAV via ffmpeg."""
     import subprocess
     import tempfile
 
@@ -898,7 +910,7 @@ def _convert_audio_bytes_to_wav(audio_bytes: bytes, suffix: str, output_wav_path
                 "-i",
                 str(tmp_in_path),
                 "-ar",
-                "22050",
+                "44100",
                 "-ac",
                 "1",
                 str(output_wav_path),
@@ -2678,8 +2690,8 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-i",
                 str(vo_wav_path),
                 "-filter_complex",
-                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=4800,volume=0.18[bg_fmt];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=90,acompressor=threshold=-18dB:ratio=3:attack=10:release=140:makeup=3dB,asplit=2[vo_key][vo_mix];"
+                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
                 "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
                 "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.94[a]",
                 "-map",
