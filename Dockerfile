@@ -30,7 +30,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ORCHESTRATOR_HOST=0.0.0.0 \
     ORCHESTRATOR_PORT=8000 \
     PORT=8000 \
-    KOKORO_MODEL_DIR=/app/models/kokoro \
+    PIPER_MODEL_DIR=/app/models/piper \
     AGENT37_RUNTIME=gvisor
 
 # Install ffmpeg, espeak-ng fallback TTS & DejaVu TrueType fonts for cinematic MP4 video rendering
@@ -50,11 +50,11 @@ WORKDIR /app
 COPY orchestrator/requirements.txt /app/orchestrator/requirements.txt
 RUN pip install --no-cache-dir -r /app/orchestrator/requirements.txt
 
-# Pre-bake open-source Kokoro-82M int8 human-like neural TTS models into /app/models/kokoro
-RUN mkdir -p /app/models/kokoro \
+# Pre-bake open-source Piper VITS neural female TTS model into /app/models/piper
+RUN mkdir -p /app/models/piper \
     && python -c "import urllib.request; \
-urllib.request.urlretrieve('https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx', '/app/models/kokoro/kokoro-v1.0.int8.onnx'); \
-urllib.request.urlretrieve('https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin', '/app/models/kokoro/voices-v1.0.bin')" \
+urllib.request.urlretrieve('https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx', '/app/models/piper/en_US-hfc_female-medium.onnx'); \
+urllib.request.urlretrieve('https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json', '/app/models/piper/en_US-hfc_female-medium.onnx.json')" \
     && chown -R pixelate:pixelate /app/models
 
 # Copy backend packages and built frontend bundle

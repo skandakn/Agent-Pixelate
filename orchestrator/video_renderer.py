@@ -801,43 +801,9 @@ VOICE_PROFILES: dict[str, tuple[str, str, int, bool]] = {
 
 EDGE_VOICE_MAP: dict[str, str] = {k: v[0] for k, v in VOICE_PROFILES.items()}
 
-# Open-Source Kokoro-82M Neural Female Voices: voice_id -> (kokoro_voice, lang, base_speed)
-KOKORO_VOICE_MAP: dict[str, tuple[str, str, float]] = {
-    "auto": ("af_heart", "en-us", 0.94),
-    "ava": ("af_heart", "en-us", 0.94),
-    "maya": ("af_heart", "en-us", 0.94),
-    "zira": ("af_heart", "en-us", 0.94),
-    "michelle": ("af_nicole", "en-us", 0.92),
-    "emma": ("af_bella", "en-us", 0.96),
-    "jenny": ("af_sky", "en-us", 0.95),
-    "aria": ("af_sarah", "en-us", 0.94),
-    "sonia": ("bf_emma", "en-gb", 0.93),
-    "clara": ("af_aoede", "en-us", 0.95),
-    "natasha": ("bf_isabella", "en-gb", 0.94),
-    "leo": ("af_heart", "en-us", 0.94),
-    "david": ("af_heart", "en-us", 0.94),
-    "andrew": ("af_heart", "en-us", 0.94),
-    "brian": ("af_nicole", "en-us", 0.92),
-    "pixel": ("af_bella", "en-us", 0.96),
-    "steffan": ("af_bella", "en-us", 0.96),
-}
-
-_KOKORO_ENGINE: Any = None
-_KOKORO_LOCK = __import__("threading").Lock()
+_PIPER_VOICE: Any = None
+_PIPER_LOCK = __import__("threading").Lock()
 _NEURAL_AUDIO_CACHE: dict[tuple[str, str, str, float], tuple[bytes, str]] = {}
-
-
-def resolve_kokoro_voice(voice: str = "zira", brand_tone: str = "Bold") -> tuple[str, str, float]:
-    """Return `(kokoro_voice_id, lang, base_speed)` for a soft human female voice."""
-    normalized = (voice or "zira").strip().lower()
-    if normalized != "auto" and normalized in KOKORO_VOICE_MAP:
-        return KOKORO_VOICE_MAP[normalized]
-    tone_lower = (brand_tone or "").lower()
-    if any(k in tone_lower for k in ("minimal", "luxury", "editorial", "warm")):
-        return KOKORO_VOICE_MAP["sonia"] if "lux" in tone_lower else KOKORO_VOICE_MAP["ava"]
-    if any(k in tone_lower for k in ("playful", "casual", "social", "gen")):
-        return KOKORO_VOICE_MAP["emma"]
-    return KOKORO_VOICE_MAP["ava"]
 
 
 def resolve_voice_prosody(voice: str = "zira", brand_tone: str = "Bold") -> tuple[str, str, int, bool]:
@@ -913,7 +879,7 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(1.0, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.5"))))
+    timeout_sec = max(1.0, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "4.5"))))
     cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "30")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
@@ -1151,88 +1117,93 @@ def synthesize_foley_sfx_wav(
     return buf.getvalue()
 
 
-def _get_kokoro_engine() -> Any:
-    """Lazily load (or download if missing) the singleton Kokoro-82M int8 ONNX voice engine."""
-    global _KOKORO_ENGINE
-    if _KOKORO_ENGINE is not None:
-        return _KOKORO_ENGINE
+def _get_piper_voice() -> Any:
+    """Lazily load (or download if missing) the fast Piper VITS neural female voice."""
+    global _PIPER_VOICE
+    if _PIPER_VOICE is not None:
+        return _PIPER_VOICE
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
 
-    with _KOKORO_LOCK:
-        if _KOKORO_ENGINE is not None:
-            return _KOKORO_ENGINE
+    with _PIPER_LOCK:
+        if _PIPER_VOICE is not None:
+            return _PIPER_VOICE
         try:
             import urllib.request
-            from kokoro_onnx import Kokoro  # type: ignore[import-untyped]
+            try:
+                from piper_tts import PiperVoice  # type: ignore[import-untyped]
+            except ImportError:
+                from piper import PiperVoice  # type: ignore[import-untyped]
 
             candidate_dirs = [
-                Path(os.environ.get("KOKORO_MODEL_DIR", "")) if os.environ.get("KOKORO_MODEL_DIR") else None,
-                Path("/app/models/kokoro"),
-                Path(__file__).resolve().parent / "models" / "kokoro",
-                Path.home() / ".cache" / "pixelate" / "kokoro",
+                Path(os.environ.get("PIPER_MODEL_DIR", "")) if os.environ.get("PIPER_MODEL_DIR") else None,
+                Path("/app/models/piper"),
+                Path(__file__).resolve().parent / "models" / "piper",
+                Path.home() / ".cache" / "pixelate" / "piper",
             ]
+            model_name = "en_US-hfc_female-medium"
             model_dir: Path | None = None
             for d in candidate_dirs:
-                if d and (d / "kokoro-v1.0.int8.onnx").is_file() and (d / "voices-v1.0.bin").is_file():
+                if d and (d / f"{model_name}.onnx").is_file() and (d / f"{model_name}.onnx.json").is_file():
                     model_dir = d
                     break
 
             if model_dir is None:
-                model_dir = Path.home() / ".cache" / "pixelate" / "kokoro"
+                model_dir = Path.home() / ".cache" / "pixelate" / "piper"
                 model_dir.mkdir(parents=True, exist_ok=True)
-                m_path = model_dir / "kokoro-v1.0.int8.onnx"
-                v_path = model_dir / "voices-v1.0.bin"
-                if not m_path.is_file():
+                onnx_p = model_dir / f"{model_name}.onnx"
+                json_p = model_dir / f"{model_name}.onnx.json"
+                if not onnx_p.is_file():
                     urllib.request.urlretrieve(
-                        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
-                        m_path,
+                        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx",
+                        onnx_p,
                     )
-                if not v_path.is_file():
+                if not json_p.is_file():
                     urllib.request.urlretrieve(
-                        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
-                        v_path,
+                        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json",
+                        json_p,
                     )
 
-            _KOKORO_ENGINE = Kokoro(
-                str(model_dir / "kokoro-v1.0.int8.onnx"),
-                str(model_dir / "voices-v1.0.bin"),
+            _PIPER_VOICE = PiperVoice.load(
+                str(model_dir / f"{model_name}.onnx"),
+                config_path=str(model_dir / f"{model_name}.onnx.json"),
             )
-            logger.info("Loaded Kokoro-82M int8 neural TTS engine from %s", model_dir)
-            return _KOKORO_ENGINE
+            logger.info("Loaded Piper VITS neural female TTS engine from %s", model_dir)
+            return _PIPER_VOICE
         except Exception as exc:
-            logger.warning("Kokoro-82M initialization skipped: %s", exc)
+            logger.warning("Piper VITS initialization skipped: %s", exc)
             return None
 
 
-def _synthesize_kokoro_wav_bytes(
+def _synthesize_piper_wav_bytes(
     clean_script: str,
-    voice: str = "zira",
-    brand_tone: str = "Bold",
     speed: float = 1.0,
 ) -> bytes | None:
-    """Synthesize warm human female speech locally via Kokoro-82M ONNX; returns 24kHz PCM WAV bytes."""
-    engine = _get_kokoro_engine()
+    """Synthesize fast, soft human-like female speech via Piper VITS ONNX; returns WAV bytes."""
+    engine = _get_piper_voice()
     if engine is None:
         return None
     try:
-        import numpy as np  # type: ignore[import-untyped]
+        try:
+            from piper_tts import SynthesisConfig  # type: ignore[import-untyped]
+        except ImportError:
+            from piper import SynthesisConfig  # type: ignore[import-untyped]
 
-        kokoro_voice, lang, base_speed = resolve_kokoro_voice(voice=voice, brand_tone=brand_tone)
-        eff_speed = max(0.7, min(1.35, base_speed * speed))
-        with _KOKORO_LOCK:
-            samples, sr = engine.create(clean_script, voice=kokoro_voice, speed=eff_speed, lang=lang)
-        pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16)
+        length_scale = max(0.75, min(1.35, 1.06 / max(0.65, speed)))
+        syn_cfg = SynthesisConfig(
+            length_scale=length_scale,
+            noise_scale=0.55,
+            noise_w_scale=0.75,
+            normalize_audio=True,
+        )
         buf = io.BytesIO()
-        with wave.open(buf, "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(int(sr))
-            wf.writeframes(pcm.tobytes())
+        with _PIPER_LOCK:
+            with wave.open(buf, "wb") as wf:
+                engine.synthesize_wav(clean_script, wf, syn_config=syn_cfg)
         wav_bytes = buf.getvalue()
         return wav_bytes if len(wav_bytes) > 1000 else None
     except Exception as exc:
-        logger.warning("Kokoro-82M synthesis error: %s", exc)
+        logger.warning("Piper VITS synthesis error: %s", exc)
         return None
 
 
@@ -1279,8 +1250,9 @@ def synthesize_voiceover_audio_bytes(
     """
     Synthesize soft human-like female studio voiceover (`audio/mpeg` or `audio/wav`).
 
-    Prefers open-source local Kokoro-82M neural TTS (zero cloud blocking/rate-limits),
-    then Microsoft Neural Edge-TTS, then Windows SAPI / espeak-ng offline fallbacks.
+    Tries Microsoft Neural Edge-TTS first (fast ~1.2s when reachable), then immediately
+    uses fast self-hosted Piper VITS neural female TTS (`en_US-hfc_female-medium`),
+    avoiding robotic `espeak-ng` fallback on cloud servers.
     """
     import tempfile
 
@@ -1292,15 +1264,6 @@ def synthesize_voiceover_audio_bytes(
     if cache_key in _NEURAL_AUDIO_CACHE:
         return _NEURAL_AUDIO_CACHE[cache_key]
 
-    kokoro_wav = _synthesize_kokoro_wav_bytes(clean_script, voice=voice, brand_tone=brand_tone, speed=speed)
-    if kokoro_wav:
-        mp3_bytes = _encode_wav_bytes_to_mp3(kokoro_wav)
-        result = (mp3_bytes, "audio/mpeg") if mp3_bytes else (kokoro_wav, "audio/wav")
-        if len(_NEURAL_AUDIO_CACHE) >= 64:
-            _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
-        _NEURAL_AUDIO_CACHE[cache_key] = result
-        return result
-
     edge_voice, pitch_str, rate_delta_pct, _ = resolve_voice_prosody(voice=voice, brand_tone=brand_tone)
     mp3_bytes = _synthesize_edge_tts_mp3(
         clean_script,
@@ -1311,6 +1274,15 @@ def synthesize_voiceover_audio_bytes(
     )
     if mp3_bytes:
         result = (mp3_bytes, "audio/mpeg")
+        if len(_NEURAL_AUDIO_CACHE) >= 64:
+            _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
+        _NEURAL_AUDIO_CACHE[cache_key] = result
+        return result
+
+    piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=speed)
+    if piper_wav:
+        piper_mp3 = _encode_wav_bytes_to_mp3(piper_wav)
+        result = (piper_mp3, "audio/mpeg") if piper_mp3 else (piper_wav, "audio/wav")
         if len(_NEURAL_AUDIO_CACHE) >= 64:
             _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
         _NEURAL_AUDIO_CACHE[cache_key] = result
@@ -1360,19 +1332,18 @@ def _synthesize_voiceover_wav(
 
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # 0. Primary cross-platform open-source neural female voice: Kokoro-82M ONNX -> 44.1 kHz WAV
-    kokoro_wav = _synthesize_kokoro_wav_bytes(clean_script, voice=voice, brand_tone=brand_tone, speed=1.0)
-    if kokoro_wav and _convert_audio_bytes_to_wav(kokoro_wav, ".wav", output_wav_path):
-        _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
-        return True
-
-    # 1. Fallback cloud human voice: edge-tts neural speech -> WAV
-    edge_voice = resolve_edge_voice(voice=voice, brand_tone=brand_tone)
+    # 0. Primary cloud human voice: edge-tts neural speech -> 44.1 kHz WAV
     edge_voice, pitch_str, rate_delta_pct, is_male = resolve_voice_prosody(voice, brand_tone)
     mp3_bytes = _synthesize_edge_tts_mp3(
         clean_script, edge_voice, speed=1.0, pitch=pitch_str, rate_delta_pct=rate_delta_pct
     )
     if mp3_bytes and _convert_audio_bytes_to_wav(mp3_bytes, ".mp3", output_wav_path):
+        _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
+        return True
+
+    # 1. Fast self-hosted neural female fallback: Piper VITS ONNX -> 44.1 kHz WAV
+    piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=1.0)
+    if piper_wav and _convert_audio_bytes_to_wav(piper_wav, ".wav", output_wav_path):
         _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
         return True
 

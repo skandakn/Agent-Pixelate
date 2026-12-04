@@ -135,14 +135,6 @@ def test_resolve_edge_voice_and_foley_sfx_wav():
     assert resolve_edge_voice("auto", "Luxury") == "en-GB-SoniaNeural"
     assert resolve_edge_voice() == "en-US-AvaMultilingualNeural"
 
-    from orchestrator.video_renderer import resolve_kokoro_voice
-
-    assert resolve_kokoro_voice("zira", "Bold")[0] == "af_heart"
-    assert resolve_kokoro_voice("michelle", "Bold")[0] == "af_nicole"
-    assert resolve_kokoro_voice("emma", "Bold")[0] == "af_bella"
-    assert resolve_kokoro_voice("sonia", "Luxury")[0] == "bf_emma"
-    assert resolve_kokoro_voice("david", "Bold")[0] == "af_heart"
-
     foley = synthesize_foley_sfx_wav(duration_sec=4.0, scene_cuts=(1.0, 2.5))
     assert foley[:4] == b"RIFF"
     assert foley[8:12] == b"WAVE"
