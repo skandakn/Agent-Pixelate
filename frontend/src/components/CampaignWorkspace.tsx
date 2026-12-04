@@ -1154,7 +1154,17 @@ export function CampaignWorkspace() {
                       animate={{ opacity: 1, height: "auto" }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.25 }}
+                      className="relative"
                     >
+                      <button
+                        type="button"
+                        onClick={() => setShowAgentRoom(false)}
+                        className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-lg border border-black/15 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-neutral-700 shadow-sm hover:bg-neutral-100"
+                        aria-label="Close Agent Collaboration Room"
+                      >
+                        <X className="h-3 w-3" />
+                        <span>Close</span>
+                      </button>
                       <BandCollaborationRoom
                         roomState={bandRoomState}
                         events={events}
