@@ -254,7 +254,7 @@ export function VideoStudioPlayer({
   const [pipelinePreset, setPipelinePreset] = useState<VideoPipelinePreset>("social_duo");
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<"studio" | "mp4">(() =>
-    videos.length > 0 || (isLiveBackend && Boolean(campaignId)) ? "mp4" : "studio"
+    videos.length > 0 ? "mp4" : "studio"
   );
   const [isPlayingCanvas, setIsPlayingCanvas] = useState(true);
   const [isRecordingWebm, setIsRecordingWebm] = useState(false);
@@ -895,6 +895,9 @@ export function VideoStudioPlayer({
     if (videos.length > prevVideoCountRef.current) {
       setActiveVideoIndex(videos.length - 1);
       setPlayerMode("mp4");
+    } else if (videos.length === 0) {
+      setActiveVideoIndex(0);
+      setPlayerMode("studio");
     }
     prevVideoCountRef.current = videos.length;
   }, [videos.length]);

@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("VideoStudioPlayer", () => {
-  it("keeps the namaste studio preview visible while a live MP4 is rendering", () => {
+  it("shows the studio preview instead of a false MP4 loading screen before the first render", () => {
     const preset = DEMO_PRESETS[0];
     render(
       <VideoStudioPlayer
@@ -55,9 +55,10 @@ describe("VideoStudioPlayer", () => {
       />
     );
 
-    expect(screen.getByText(/Namaste 3D Preview · MP4 Rendering/i)).toBeInTheDocument();
+    expect(screen.getByText(/(Three.js WebGL 3D World|3D Perspective Stage) \+ Namaste Host/i)).toBeInTheDocument();
     expect(screen.getByText(/Yellow Coat Girl & Namaste Host/i)).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/Live preview is ready/i);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rendering video...")).not.toBeInTheDocument();
     expect(document.querySelector("canvas")).toBeInTheDocument();
   });
 
