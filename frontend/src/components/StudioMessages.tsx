@@ -4,7 +4,7 @@ export function StudioWelcomeBanner() {
   return (
     <section
       aria-label="Pixelate Studio welcome"
-      className="mx-auto w-full max-w-[1720px] px-4 pt-5 sm:px-6 lg:px-8"
+      className="mx-auto w-full max-w-[1200px] px-4 pt-5 sm:px-6 lg:px-8"
     >
       <div className="relative isolate overflow-hidden rounded-[26px] border border-white/15 bg-gradient-to-br from-[#071A13] via-[#075743] to-[#0F766E] px-5 py-6 text-white shadow-[0_18px_50px_rgba(5,46,34,0.22)] sm:px-8 sm:py-7 lg:min-h-[218px]">
         <div aria-hidden="true" className="absolute inset-0 opacity-[0.14] [background-image:radial-gradient(rgba(255,255,255,0.9)_1px,transparent_1px)] [background-size:18px_18px]" />
