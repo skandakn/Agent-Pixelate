@@ -127,7 +127,8 @@ def test_resolve_edge_voice_and_foley_sfx_wav():
     assert resolve_edge_voice("sonia", "Luxury") == "en-GB-SoniaNeural"
     assert resolve_edge_voice("brian", "Bold") == "en-US-BrianNeural"
     assert resolve_edge_voice("steffan", "Bold") == "en-US-SteffanNeural"
-    assert resolve_edge_voice("auto", "Electric Tech") == "en-US-AndrewNeural"
+    assert resolve_edge_voice("auto", "Electric Tech") == "en-US-JennyNeural"
+    assert resolve_edge_voice() == "en-US-JennyNeural"
 
     foley = synthesize_foley_sfx_wav(duration_sec=4.0, scene_cuts=(1.0, 2.5))
     assert foley[:4] == b"RIFF"

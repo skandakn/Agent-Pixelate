@@ -66,7 +66,7 @@ _TONE_DIRECTOR_DEFAULTS: dict[str, tuple[ShotStyle, ShotStyle, str, str, str]] =
     "bold": (
         "obsidian_cinema",
         "kinetic_type",
-        "david",
+        "zira",
         "maya",
         "High-contrast volumetric hero cinema paired with sharp kinetic typography A/B cut",
     ),

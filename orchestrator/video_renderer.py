@@ -131,7 +131,7 @@ class VideoRenderSpec:
     fps: int = 24
     hero_image_paths: list[str] = field(default_factory=list)
     enable_voiceover: bool = True
-    voice: str = "auto"
+    voice: str = "zira"
     voiceover_script: str | None = None
     enable_character: bool = True
     character_avatar: str = "maya"
@@ -684,20 +684,20 @@ EDGE_VOICE_MAP: dict[str, str] = {k: v[0] for k, v in VOICE_PROFILES.items()}
 _NEURAL_AUDIO_CACHE: dict[tuple[str, str, str, float], tuple[bytes, str]] = {}
 
 
-def resolve_voice_prosody(voice: str = "auto", brand_tone: str = "Bold") -> tuple[str, str, int, bool]:
+def resolve_voice_prosody(voice: str = "zira", brand_tone: str = "Bold") -> tuple[str, str, int, bool]:
     """Return `(edge_voice_id, pitch, rate_delta_pct, is_male)` for a voice preset or tone."""
-    normalized = (voice or "auto").strip().lower()
+    normalized = (voice or "zira").strip().lower()
     if normalized in VOICE_PROFILES:
         return VOICE_PROFILES[normalized]
     tone_lower = (brand_tone or "").lower()
     if any(k in tone_lower for k in ("minimal", "luxury", "editorial", "warm")):
         return VOICE_PROFILES["sonia"] if "lux" in tone_lower else VOICE_PROFILES["zira"]
     if any(k in tone_lower for k in ("tech", "bold", "electric", "kinetic")):
-        return VOICE_PROFILES["david"]
+        return VOICE_PROFILES["zira"]
     return VOICE_PROFILES["aria"]
 
 
-def resolve_edge_voice(voice: str = "auto", brand_tone: str = "Bold") -> str:
+def resolve_edge_voice(voice: str = "zira", brand_tone: str = "Bold") -> str:
     """Resolve an avatar/voice preset name into a Microsoft Neural TTS voice ID."""
     return resolve_voice_prosody(voice, brand_tone)[0]
 
@@ -988,7 +988,7 @@ def synthesize_foley_sfx_wav(
 
 def synthesize_voiceover_audio_bytes(
     script: str,
-    voice: str = "auto",
+    voice: str = "zira",
     brand_tone: str = "Bold",
     speed: float = 1.0,
 ) -> tuple[bytes, str]:
@@ -1051,7 +1051,7 @@ def synthesize_voiceover_audio_bytes(
 def _synthesize_voiceover_wav(
     script: str,
     output_wav_path: Path,
-    voice: str = "auto",
+    voice: str = "zira",
     brand_tone: str = "Bold",
     duration_sec: float = 8.0,
 ) -> bool:
@@ -1235,7 +1235,7 @@ def _make_film_grain_tiles(width: int, height: int, count: int = 3) -> list[Imag
 
 
 def _load_hero_images(paths: list[str], target_w: int, target_h: int) -> list[Image.Image]:
-    """Load real generated Gemini PNG/JPG campaign visuals for Ken Burns compositing."""
+    """Load one generated campaign visual to keep a single consistent video subject."""
     loaded: list[Image.Image] = []
     for raw_path in paths:
         if not raw_path:
@@ -1253,7 +1253,7 @@ def _load_hero_images(paths: list[str], target_w: int, target_h: int) -> list[Im
                     method=Image.Resampling.LANCZOS,
                 )
                 loaded.append(fitted)
-                if len(loaded) >= 2:
+                if len(loaded) >= 1:
                     break
         except Exception as exc:
             logger.debug("Skipping hero image %s: %s", raw_path, exc)
@@ -2105,13 +2105,6 @@ def _render_frame(
             "DAVID"
             if "david" in (spec.voice or "").lower()
             or "male" in (spec.voice or "").lower()
-            or (
-                spec.voice == "auto"
-                and any(
-                    k in spec.brand_tone.lower()
-                    for k in ("bold", "tech", "athletic")
-                )
-            )
             else "ZIRA"
         )
         vo_txt = f"VO // {vo_target}"
@@ -2169,7 +2162,7 @@ def _render_frame(
     prism_cy = (height * 0.31) if is_vertical else (height * 0.54)
 
     if hero_images and t < b3 + 0.15:
-        active_hero = hero_images[1] if (len(hero_images) > 1 and t >= b2) else hero_images[0]
+        active_hero = hero_images[0]
         card_w = int(width * (0.72 if is_vertical else 0.34))
         card_h = int(card_w * (0.68 if not is_vertical else 0.72))
         tilt = -2.4 + 4.8 * progress if spec.shot_style == "vox_collage" else (0.0 if spec.shot_style == "ink_press" else math.sin(progress * math.pi * 2) * 1.4)

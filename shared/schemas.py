@@ -329,7 +329,7 @@ class VideoPipelineRequest(BaseModel):
     shot_style: str = Field(default="auto", max_length=64)
     variant_shot_style: str = Field(default="auto", max_length=64)
     enable_voiceover: bool = True
-    voice: str = Field(default="auto", max_length=32)
+    voice: str = Field(default="zira", max_length=32)
     voiceover_script: str | None = Field(default=None, max_length=600)
     enable_character: bool = True
     character_avatar: str = Field(default="auto", max_length=32)
@@ -380,7 +380,7 @@ class VideoPipelineRun(BaseModel):
     status: Literal["running", "completed", "failed"] = "running"
     selected_shot_style: str = "obsidian_cinema"
     selected_variant_style: str | None = None
-    selected_voice: str = "auto"
+    selected_voice: str = "zira"
     selected_avatar: str = "maya"
     voiceover_script: str = ""
     director_rationale: str = ""

@@ -252,7 +252,9 @@ export function VideoStudioPlayer({
   const [shotStyle, setShotStyle] = useState<VideoShotStyle>("obsidian_cinema");
   const [pipelinePreset, setPipelinePreset] = useState<VideoPipelinePreset>("social_duo");
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
-  const [playerMode, setPlayerMode] = useState<"studio" | "mp4">("studio");
+  const [playerMode, setPlayerMode] = useState<"studio" | "mp4">(() =>
+    videos.length > 0 || (isLiveBackend && Boolean(campaignId)) ? "mp4" : "studio"
+  );
   const [isPlayingCanvas, setIsPlayingCanvas] = useState(true);
   const [isRecordingWebm, setIsRecordingWebm] = useState(false);
 
@@ -277,7 +279,7 @@ export function VideoStudioPlayer({
 
   // Voiceover & Soundstage State
   const [enableVoiceover, setEnableVoiceover] = useState(true);
-  const [selectedVoice, setSelectedVoice] = useState<VoiceoverPresetId>("auto");
+  const [selectedVoice, setSelectedVoice] = useState<VoiceoverPresetId>("zira");
   const [showScriptDrawer, setShowScriptDrawer] = useState(false);
   const [isAuditioning, setIsAuditioning] = useState(false);
 
@@ -411,11 +413,7 @@ export function VideoStudioPlayer({
         const isMaleVoice =
           selectedVoice === "david" ||
           selectedVoice === "brian" ||
-          selectedVoice === "steffan" ||
-          (selectedVoice === "auto" &&
-            ["bold", "tech", "pulse", "athletic"].some((k) =>
-              brief.brandTone.toLowerCase().includes(k)
-            ));
+          selectedVoice === "steffan";
         if (isMaleVoice) {
           const male = voices.find((v) =>
             /david|andrew|brian|steffan|guy|male|mark/i.test(v.name)
@@ -1421,6 +1419,8 @@ export function VideoStudioPlayer({
 
           {/* Functional Voiceover & Audio Controls */}
           <div className="flex items-center gap-2">
+            {playerMode === "studio" && (
+              <>
             <button
               type="button"
               onClick={handleAuditionVoiceover}
@@ -1463,6 +1463,8 @@ export function VideoStudioPlayer({
               {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
               <span>{isMuted ? "Unmute" : "Audio On"}</span>
             </button>
+              </>
+            )}
 
             {activeVideo ? (
               <a
@@ -1473,12 +1475,12 @@ export function VideoStudioPlayer({
                 <Download className="h-3.5 w-3.5" />
                 <span>Download MP4</span>
               </a>
-            ) : (
+            ) : playerMode === "mp4" ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/60">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                <span>Preparing MP4...</span>
+                <span>Rendering video...</span>
               </span>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -1491,20 +1493,29 @@ export function VideoStudioPlayer({
               src={activeVideo.videoUrl}
               controls
               playsInline
-              autoPlay
-              loop
+              preload="metadata"
               muted={isMuted}
               onTimeUpdate={(e) => {
-                const el = e.currentTarget;
-                if (el.duration) {
-                  setCurrentTimeSec(Math.round((el.currentTime / el.duration) * durationSec * 10) / 10);
-                }
+                setCurrentTimeSec(e.currentTarget.currentTime);
               }}
               className={cn(
                 "border border-white/10 bg-black",
                 activeVideo.aspectRatio === "9:16" ? "max-h-[460px] w-auto" : "aspect-video w-full"
               )}
             />
+          ) : playerMode === "mp4" ? (
+            <div
+              role="status"
+              className="flex aspect-video w-full items-center justify-center bg-black px-6 text-center"
+            >
+              <div className="max-w-md space-y-2">
+                <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-400" />
+                <p className="text-sm font-medium text-white">Your video is rendering</p>
+                <p className="text-xs leading-relaxed text-white/60">
+                  The seekable MP4 player will appear here as soon as rendering finishes.
+                </p>
+              </div>
+            </div>
           ) : (
             <div className="relative w-full">
               <canvas
@@ -1527,8 +1538,9 @@ export function VideoStudioPlayer({
           )}
         </div>
 
-        {/* YouTube Red Scrub Bar (Interactive) */}
-        <div
+        {/* MP4 playback uses the browser's native seek and control bar. */}
+        {playerMode === "studio" && (
+          <div
           role="slider"
           aria-valuenow={currentTimeSec}
           aria-valuemin={0}
@@ -1553,10 +1565,11 @@ export function VideoStudioPlayer({
             className="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-[#FF0000] shadow-md opacity-0 group-hover:opacity-100 transition"
             style={{ left: `calc(${(currentTimeSec / durationSec) * 100}% - 7px)` }}
           />
-        </div>
+          </div>
+        )}
 
-        {/* YouTube Bottom Player Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#16161C] px-4 py-2 text-white">
+        {playerMode === "studio" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#16161C] px-4 py-2 text-white">
           <div className="flex items-center gap-3">
             {/* Play / Pause */}
             <button
@@ -1572,11 +1585,7 @@ export function VideoStudioPlayer({
             <button
               type="button"
               onClick={() => {
-                if (playerMode === "mp4" && videoRef.current) {
-                  videoRef.current.currentTime = 0;
-                } else {
-                  seekOffsetMsRef.current = -performance.now() * playbackSpeed;
-                }
+                seekOffsetMsRef.current = -performance.now() * playbackSpeed;
                 setCurrentTimeSec(0);
               }}
               className="text-white/70 hover:text-white transition"
@@ -1710,7 +1719,8 @@ export function VideoStudioPlayer({
               )}
             </div>
           </div>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* 2. Character Animation & AI Voiceover Studio Deck */}
@@ -1869,6 +1879,7 @@ export function VideoStudioPlayer({
                   key={vp.id}
                   type="button"
                   onClick={() => setSelectedVoice(vp.id)}
+                  aria-pressed={active}
                   className={cn(
                     "rounded-md border p-2 text-left transition",
                     active

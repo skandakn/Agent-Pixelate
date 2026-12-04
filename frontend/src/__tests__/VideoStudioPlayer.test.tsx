@@ -167,7 +167,17 @@ describe("VideoStudioPlayer", () => {
       <VideoStudioPlayer
         campaignId="camp_pipeline_ui"
         brief={preset.brief}
-        videos={[]}
+        videos={[
+          {
+            id: "vid_ready",
+            title: "Ready MP4",
+            videoUrl: "https://example.com/ready.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "Rendered video",
+          },
+        ]}
         isLiveBackend={true}
         isRenderingCut={false}
         renderError={null}
@@ -227,6 +237,13 @@ describe("VideoStudioPlayer", () => {
     expect(pipelinePanel).toHaveTextContent("Automated Video Pipeline");
     expect(pipelinePanel).toHaveTextContent("QA 100/100");
     expect(pipelinePanel).toHaveTextContent("16:9 · titanium_minimal (240 KB) · QA 100");
+
+    const mp4 = document.querySelector("video");
+    expect(mp4).toHaveAttribute("controls");
+    expect(mp4).toHaveAttribute("preload", "metadata");
+    expect(mp4).not.toHaveAttribute("loop");
+    expect(mp4).not.toHaveAttribute("autoplay");
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
 
     const presetSelect = screen.getByLabelText("Automated Video Pipeline Preset");
     fireEvent.change(presetSelect, { target: { value: "ab_suite" } });

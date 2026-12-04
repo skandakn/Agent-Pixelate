@@ -84,7 +84,7 @@ class VideoRenderRequest(BaseModel):
     aspect_ratio: AspectRatio = "16:9"
     shot_style: ShotStyle = "obsidian_cinema"
     enable_voiceover: bool = True
-    voice: str = "auto"
+    voice: str = "zira"
     voiceover_script: str | None = None
     enable_character: bool = True
     character_avatar: str = "maya"
@@ -95,7 +95,7 @@ class VoiceoverSynthesisRequest(BaseModel):
     """Request payload for real-time neural studio voiceover synthesis."""
 
     text: str = Field(..., min_length=1, max_length=2500)
-    voice: str = "auto"
+    voice: str = "zira"
     brand_tone: str = "Bold"
     speed: float = Field(default=1.0, ge=0.65, le=1.5)
 
