@@ -41,7 +41,7 @@ def _fake_campaign(*, brand: str = "LumaDrop", tone: str = "Minimalist", desc: s
 
 
 def test_video_pipeline_defaults_to_fast_frame_rate() -> None:
-    assert VideoPipelineRequest().fps == 18
+    assert VideoPipelineRequest().fps == 15
 
 
 def test_select_director_plan_matches_tones_domains_and_presets() -> None:
@@ -178,8 +178,8 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
                 file_path=str(out_path),
                 asset_url=f"/api/campaigns/{campaign.campaign_id}/assets/{filename}",
                 mime_type="video/mp4",
-                width=405 if aspect_ratio == "9:16" else 720,
-                height=720 if aspect_ratio == "9:16" else 405,
+                width=360 if aspect_ratio == "9:16" else 640,
+                height=640 if aspect_ratio == "9:16" else 360,
                 color_tokens=palette,
             )
 

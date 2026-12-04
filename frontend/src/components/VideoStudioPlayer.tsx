@@ -56,7 +56,7 @@ const SHOT_RECIPES: {
     {
       id: "obsidian_cinema",
       label: "Obsidian Cinema",
-      curve: "softLand · 24fps",
+      curve: "softLand · 15fps",
       tag: "bang-motion",
     },
     {
@@ -104,7 +104,7 @@ const SHOT_RECIPES: {
     {
       id: "titanium_minimal",
       label: "Titanium Keynote",
-      curve: "specular · 24fps",
+      curve: "specular · 15fps",
       tag: "bang-motion",
     },
   ];
@@ -1412,10 +1412,12 @@ export function VideoStudioPlayer({
               <p className="font-mono text-[11px] text-white/55">
                 {selectedRecipe.label} ·{" "}
                 {playerMode === "mp4"
-                  ? "Rendered MP4 Track"
+                  ? activeVideo
+                    ? "Rendered MP4 Track"
+                    : "Namaste 3D Preview · MP4 Rendering"
                   : isWebGLStage
-                    ? "Three.js WebGL 3D World + Stickman Explainer"
-                    : "3D Perspective Stage + Stickman Explainer"}
+                    ? "Three.js WebGL 3D World + Namaste Host"
+                    : "3D Perspective Stage + Namaste Host"}
               </p>
             </div>
           </div>
@@ -1506,19 +1508,6 @@ export function VideoStudioPlayer({
                 activeVideo.aspectRatio === "9:16" ? "max-h-[460px] w-auto" : "aspect-video w-full"
               )}
             />
-          ) : playerMode === "mp4" ? (
-            <div
-              role="status"
-              className="flex aspect-video w-full items-center justify-center bg-black px-6 text-center"
-            >
-              <div className="max-w-md space-y-2">
-                <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-400" />
-                <p className="text-sm font-medium text-white">Your video is rendering</p>
-                <p className="text-xs leading-relaxed text-white/60">
-                  The seekable MP4 player will appear here as soon as rendering finishes.
-                </p>
-              </div>
-            </div>
           ) : (
             <div className="relative w-full">
               <canvas
@@ -1537,6 +1526,20 @@ export function VideoStudioPlayer({
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>{`${selectedRecipe.label.toUpperCase()} // ${isWebGLStage ? "THREE.JS 3D" : "3D STAGE"}`}</span>
               </div>
+              {playerMode === "mp4" && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 px-6 text-center"
+                >
+                  <div className="max-w-md space-y-2 rounded-xl border border-white/15 bg-black/65 px-5 py-4 backdrop-blur-sm">
+                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-400" />
+                    <p className="text-sm font-medium text-white">Rendering MP4 · Live preview is ready</p>
+                    <p className="text-xs leading-relaxed text-white/70">
+                      The namaste host stays visible here while the seekable video is being encoded.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1732,10 +1735,10 @@ export function VideoStudioPlayer({
           <div className="flex items-center gap-2">
             <User className="h-4 w-4 text-[#10B981]" />
             <span className="text-xs font-semibold text-[#1D1D1F]">
-              Stickman 3D Host &amp; Latent Lip-Sync
+              Yellow Coat Girl &amp; Namaste Host
             </span>
             <span className="rounded bg-[#E6F7EB] px-2 py-0.5 text-[10px] font-medium text-[#10B981]">
-              3D World + IK Synced
+              3D Namaste Pose
             </span>
           </div>
 

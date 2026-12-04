@@ -372,7 +372,9 @@ class CampaignCoordinator:
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._http: httpx.AsyncClient | None = None
         # Cap concurrent FFmpeg encodes at 2 so parallel video batches never saturate container CPU/RAM.
-        self._video_semaphore = asyncio.Semaphore(1)
+        # The two default social cuts are CPU-rendered at modest resolution; allow
+        # them to encode concurrently instead of making the pipeline wait twice.
+        self._video_semaphore = asyncio.Semaphore(2)
         self._gemini_image_disabled: bool = False
 
         # Register push callbacks from the BAND @mention router directly onto agent dispatchers
@@ -2419,7 +2421,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 18,
+        fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         req = campaign.request
@@ -2487,7 +2489,7 @@ class CampaignCoordinator:
         async with self._video_semaphore:
             await asyncio.to_thread(render_campaign_video_mp4, spec, out_path)
 
-        width, height = (405, 720) if aspect_ratio == "9:16" else (720, 405)
+        width, height = (360, 640) if aspect_ratio == "9:16" else (640, 360)
         beats_summary = " → ".join(f"{s['beat']} {s['name']}" for s in shot_list)
         vo_tag = f" · VO: {voice.upper()}" if enable_voiceover and voice != "none" else ""
         char_tag = f" · Host: {character_avatar.capitalize()}" if enable_character else ""
@@ -2527,7 +2529,7 @@ class CampaignCoordinator:
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "18"))
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "15"))
             valid_preset = (
                 preset
                 if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
@@ -2565,7 +2567,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 18,
+        fps: int = 15,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         """Render a fresh on-demand MP4 cut for an existing campaign and persist it."""

@@ -41,6 +41,26 @@ beforeEach(() => {
 });
 
 describe("VideoStudioPlayer", () => {
+  it("keeps the namaste studio preview visible while a live MP4 is rendering", () => {
+    const preset = DEMO_PRESETS[0];
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_live_preview"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        renderError={null}
+        onRenderCustomCut={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Namaste 3D Preview · MP4 Rendering/i)).toBeInTheDocument();
+    expect(screen.getByText(/Yellow Coat Girl & Namaste Host/i)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Live preview is ready/i);
+    expect(document.querySelector("canvas")).toBeInTheDocument();
+  });
+
   it("renders clean broadcast studio chrome without fake social counters or Visit Advertiser button", () => {
     const preset = DEMO_PRESETS[0];
     render(
