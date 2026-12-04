@@ -207,7 +207,12 @@ export function NamasteModelShowcase() {
   return (
     <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
       <div className="px-4 pt-3 text-center">
-        <p className="text-xs font-semibold text-neutral-800">Namaste Studio Host</p>
+        <p className="text-xs font-semibold tracking-tight text-neutral-800">
+          Your campaign is being{" "}
+          <span className="bg-gradient-to-r from-emerald-700 to-violet-600 bg-clip-text text-transparent">
+            crafted
+          </span>
+        </p>
         <p className="mt-0.5 text-[10px] text-neutral-500">Live 3D preview · Drag to explore</p>
       </div>
       <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />

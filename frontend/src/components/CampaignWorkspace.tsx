@@ -72,7 +72,7 @@ import { SponsorStackIntelPanel } from "@/components/SponsorStackIntelPanel";
 import { PublishPanel } from "@/components/PublishPanel";
 import { CampaignLaunchSummary } from "@/components/CampaignLaunchSummary";
 import { NamasteModelShowcase, shouldShowNamasteShowcase } from "@/components/NamasteModelShowcase";
-import { CampaignCraftingFooter, StudioWelcomeBanner } from "@/components/StudioMessages";
+import { StudioWelcomeBanner } from "@/components/StudioMessages";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -1225,8 +1225,6 @@ export function CampaignWorkspace() {
           )}
         </main>
       </div>
-
-      <CampaignCraftingFooter />
 
       {/* Custom Campaign Modal - Clean Apple Style */}
       {customModalOpen && (
