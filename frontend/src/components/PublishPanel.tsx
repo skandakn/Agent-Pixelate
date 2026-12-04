@@ -8,6 +8,7 @@ import {
   PublishTarget,
 } from "@/types/campaign";
 import {
+  disconnectIntegration,
   fetchIntegrationStatus,
   getIntegrationAuthorizeUrl,
 } from "@/lib/campaignClient";
@@ -67,6 +68,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [connectingProvider, setConnectingProvider] = useState<IntegrationProvider | null>(null);
+  const [disconnectingProvider, setDisconnectingProvider] = useState<IntegrationProvider | null>(null);
 
   const refreshStatus = useCallback(async () => {
     setStatusLoading(true);
@@ -184,28 +186,53 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                   <span className="truncate text-[10px] text-neutral-400" title={status?.accountLabel || undefined}>
                     {status?.accountLabel || status?.detail || "Checking connection…"}
                   </span>
-                  {status?.configured ? (
-                    <a
-                      href={getIntegrationAuthorizeUrl(provider)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        setStatusError(null);
-                        setConnectingProvider(provider);
-                      }}
-                      className="shrink-0 text-[10px] font-semibold text-[#0071E3] hover:text-[#005bb8]"
-                    >
-                      {connectingProvider === provider ? "Authorizing…" : status.connected ? "Reconnect" : "Connect"}
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="shrink-0 text-[10px] font-semibold text-neutral-300"
-                    >
-                      Connect
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {status?.connected && (
+                      <button
+                        type="button"
+                        disabled={disconnectingProvider === provider}
+                        onClick={async () => {
+                          setStatusError(null);
+                          setDisconnectingProvider(provider);
+                          try {
+                            const updated = await disconnectIntegration(provider);
+                            setIntegrationStatus(updated);
+                          } catch (err) {
+                            setStatusError(
+                              err instanceof Error ? err.message : "Failed to disconnect."
+                            );
+                          } finally {
+                            setDisconnectingProvider(null);
+                          }
+                        }}
+                        className="shrink-0 text-[10px] font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
+                      >
+                        {disconnectingProvider === provider ? "Disconnecting…" : "Disconnect"}
+                      </button>
+                    )}
+                    {status?.configured ? (
+                      <a
+                        href={getIntegrationAuthorizeUrl(provider)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          setStatusError(null);
+                          setConnectingProvider(provider);
+                        }}
+                        className="shrink-0 text-[10px] font-semibold text-[#0071E3] hover:text-[#005bb8]"
+                      >
+                        {connectingProvider === provider ? "Authorizing…" : status.connected ? "Reconnect" : "Connect"}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="shrink-0 text-[10px] font-semibold text-neutral-300"
+                      >
+                        Connect
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {provider === "youtube" && status?.connected && (integrationStatus?.accounts.youtube?.length ?? 0) > 0 && (
                   <label className="mt-2 block text-[10px] font-medium text-neutral-600">YouTube channel

@@ -110,6 +110,29 @@ export function getIntegrationAuthorizeUrl(provider: IntegrationProvider): strin
   return `${apiBase}/api/integrations/${provider}/authorize`;
 }
 
+export async function disconnectIntegration(
+  provider: IntegrationProvider
+): Promise<IntegrationStatus> {
+  const raw = await integrationRequest<{
+    providers: Record<string, any>;
+    accounts?: Record<string, Array<Record<string, string>>>;
+  }>(`/api/integrations/${provider}/disconnect`, { method: "POST" });
+  const providers = Object.fromEntries(
+    Object.entries(raw.providers || {}).map(([key, p]) => [key, {
+      provider: p.provider,
+      configured: Boolean(p.configured),
+      connected: Boolean(p.connected),
+      mode: p.mode,
+      accountId: p.account_id ?? null,
+      accountLabel: p.account_label ?? null,
+      maskedToken: p.masked_token ?? null,
+      scopes: p.scopes || [],
+      detail: p.detail ?? null,
+    }])
+  ) as IntegrationStatus["providers"];
+  return { providers, accounts: raw.accounts || {} };
+}
+
 export async function publishCompletedCampaign(
   campaignId: string,
   request: PublishCampaignRequest

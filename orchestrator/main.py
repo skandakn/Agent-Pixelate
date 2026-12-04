@@ -257,6 +257,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Create a one-time CSRF-protected OAuth URL for a supported provider."""
         return await app.state.publishers.authorization_url(provider)
 
+    @app.post(
+        "/api/integrations/{provider}/disconnect",
+        response_model=IntegrationStatusResponse,
+        tags=["integrations"],
+    )
+    async def integration_disconnect(provider: IntegrationProvider) -> IntegrationStatusResponse:
+        """Disconnect a connected OAuth provider account."""
+        return app.state.publishers.disconnect(provider)
+
     @app.get("/api/integrations/{provider}/authorize", tags=["integrations"])
     async def integration_authorize(provider: IntegrationProvider) -> RedirectResponse:
         """Redirect directly to the provider's OAuth screen so browsers never block async popups."""

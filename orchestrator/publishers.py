@@ -115,6 +115,9 @@ class ConnectionVault:
             return None
         return account
 
+    def delete(self, provider: IntegrationProvider) -> None:
+        self._connections.pop(provider, None)
+
     def _purge_states(self) -> None:
         now = time.time()
         self._states = {key: item for key, item in self._states.items() if item[1] > now}
@@ -157,6 +160,11 @@ class PublisherService:
 
     def _configured(self, provider: IntegrationProvider) -> bool:
         return bool(self._client_id(provider) and self._client_secret(provider))
+
+    def disconnect(self, provider: IntegrationProvider) -> IntegrationStatusResponse:
+        """Remove a connected provider account and return updated integration status."""
+        self.tokens.delete(provider)
+        return self.status()
 
     def status(self) -> IntegrationStatusResponse:
         result: dict[str, IntegrationAccountStatus] = {}
