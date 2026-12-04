@@ -421,9 +421,18 @@ export function VideoStudioPlayer({
           if (male) utter.voice = male;
           utter.pitch = selectedVoice === "brian" ? 0.94 : selectedVoice === "steffan" ? 1.08 : 1.03;
         } else {
-          const female = voices.find((v) =>
-            /sonia|emma|zira|aria|jenny|samantha|female/i.test(v.name)
-          );
+          const female =
+            voices.find((v) =>
+              /sonia|emma|zira|aria|jenny|samantha|hazel|susan|eva|libby|natasha|clara|victoria|karen|moira|tessa|fiona|veena|raveena|heera|kalpana|female|woman/i.test(
+                v.name
+              )
+            ) ||
+            voices.find(
+              (v) =>
+                !/david|mark|george|ryan|andrew|brian|steffan|guy|male|daniel|alex|fred/i.test(
+                  v.name
+                )
+            );
           if (female) utter.voice = female;
           utter.pitch = selectedVoice === "sonia" ? 1.04 : 1.1;
         }
