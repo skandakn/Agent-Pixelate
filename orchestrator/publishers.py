@@ -14,9 +14,10 @@ import logging
 import mimetypes
 import secrets as random_secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import httpx
@@ -182,8 +183,6 @@ class PublisherService:
                 scopes=connection.scopes if connection else [],
                 detail=detail,
             )
-            if connection:
-                result[provider].model_extra  # Keep the public schema strict; account lists are separate below.
         return IntegrationStatusResponse(
             providers=result,
             accounts={
@@ -446,7 +445,7 @@ class PublisherService:
                     "Live publishing failed",
                     extra={"structured_data": {"provider": provider, "campaign_id": campaign.campaign_id}},
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 # Provider SDK/response changes must not turn a partial delivery
                 # into a traceback that could contain request data or credentials.
                 receipts.append(

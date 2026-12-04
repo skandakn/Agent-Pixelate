@@ -27,6 +27,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from agents.adal_harness import AdalFlowTraceExporter
 from agents.lyzr_harness import LyzrMarketIntel
@@ -44,7 +45,6 @@ from orchestrator.security import secrets
 from orchestrator.storage import CampaignStore
 from orchestrator.video_renderer import AspectRatio, ShotStyle, synthesize_voiceover_audio_bytes
 from orchestrator.workflow import CampaignCoordinator
-from pydantic import BaseModel, Field
 from shared.schemas import (
     AgentEvent,
     AgentEventInput,

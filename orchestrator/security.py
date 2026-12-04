@@ -11,8 +11,8 @@ Ensures zero plaintext secret leakage in logs via automated secret masking.
 
 from __future__ import annotations
 
-import os
 import logging
+import os
 from typing import Any
 
 logger = logging.getLogger("pixelate.security")

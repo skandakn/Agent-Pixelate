@@ -227,11 +227,10 @@ def test_instagram_container_and_publish_contract(tmp_path: Path, monkeypatch) -
         calls.append(request)
         if request.url.path.endswith("/media_publish"):
             return httpx.Response(200, json={"id": "ig-media-123"})
-        if request.url.path.endswith("/media"):
-            if request.method == "POST":
-                form = parse_qs(request.content.decode())
-                assert form["image_url"][0] == "https://cdn.example.test/hero.png"
-                return httpx.Response(200, json={"id": "ig-container-123"})
+        if request.url.path.endswith("/media") and request.method == "POST":
+            form = parse_qs(request.content.decode())
+            assert form["image_url"][0] == "https://cdn.example.test/hero.png"
+            return httpx.Response(200, json={"id": "ig-container-123"})
         if request.url.path.endswith("/ig-media-123"):
             return httpx.Response(200, json={"id": "ig-media-123", "permalink": "https://www.instagram.com/p/example/"})
         return httpx.Response(404)
