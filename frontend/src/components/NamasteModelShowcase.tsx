@@ -26,6 +26,14 @@ export function resolveNamasteScene(gltf: GLTF): THREE.Group {
   return modelScene;
 }
 
+export function removeEmbeddedLightsAndCameras(model: THREE.Group): void {
+  const nodesToRemove: THREE.Object3D[] = [];
+  model.traverse((node) => {
+    if (node instanceof THREE.Light || node instanceof THREE.Camera) nodesToRemove.push(node);
+  });
+  nodesToRemove.forEach((node) => node.removeFromParent());
+}
+
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
 export function NamasteModelShowcase() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -83,9 +91,7 @@ export function NamasteModelShowcase() {
       .then((gltf) => {
         if (disposed) return;
         model = resolveNamasteScene(gltf);
-        model.traverse((node) => {
-          if (node instanceof THREE.Light || node instanceof THREE.Camera) node.removeFromParent();
-        });
+        removeEmbeddedLightsAndCameras(model);
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
         if (!Number.isFinite(size.y) || size.y <= 0) {

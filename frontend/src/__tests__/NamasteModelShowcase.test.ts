@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchNamasteModel, resolveNamasteScene } from "@/components/NamasteModelShowcase";
+import {
+  fetchNamasteModel,
+  removeEmbeddedLightsAndCameras,
+  resolveNamasteScene,
+} from "@/components/NamasteModelShowcase";
 import type { GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three";
 
@@ -60,5 +64,20 @@ describe("resolveNamasteScene", () => {
     const gltf = { scene: undefined, scenes: [] } as unknown as GLTF;
 
     expect(() => resolveNamasteScene(gltf)).toThrow("does not contain a usable scene");
+  });
+});
+
+describe("removeEmbeddedLightsAndCameras", () => {
+  it("removes GLTF cameras and lights after traversal without corrupting child iteration", () => {
+    const model = new THREE.Group();
+    const character = new THREE.Group();
+    const light = new THREE.DirectionalLight();
+    const camera = new THREE.PerspectiveCamera();
+    const finalMesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    model.add(character, light, camera, finalMesh);
+
+    expect(() => removeEmbeddedLightsAndCameras(model)).not.toThrow();
+    expect(model.children).toEqual([character, finalMesh]);
+    expect(() => model.traverse(() => undefined)).not.toThrow();
   });
 });
