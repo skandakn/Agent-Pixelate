@@ -30,7 +30,7 @@ const CHANNELS: Array<{
   { target: "linkedin", provider: "linkedin", label: "LinkedIn", description: "Publish an organic member post." },
   { target: "instagram", provider: "meta_instagram", label: "Instagram Business", description: "Publish an image or Reel." },
   { target: "meta_ads_paused", provider: "meta_ads", label: "Meta Ads (PAUSED Draft)", description: "Create a campaign, ad set, and paused ad." },
-  { target: "youtube", provider: "youtube", label: "YouTube", description: "Upload your campaign video as unlisted." },
+  { target: "youtube", provider: "youtube", label: "YouTube", description: "Upload your campaign video as public." },
 ];
 
 const CTA_OPTIONS = [

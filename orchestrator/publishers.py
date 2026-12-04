@@ -521,7 +521,7 @@ class PublisherService:
         title = (copy.headline if copy else campaign.request.brand_name)[:100]
         description = (copy.body_copy if copy else campaign.request.product_description)[:5000]
         metadata = {"snippet": {"title": title, "description": description, "categoryId": "22"},
-                    "status": {"privacyStatus": "unlisted"}}
+                    "status": {"privacyStatus": "public"}}
         init = await client.post("https://www.googleapis.com/upload/youtube/v3/videos",
             params={"uploadType": "resumable", "part": "snippet,status"},
             headers={"Authorization": f"Bearer {connection.access_token}",
@@ -536,7 +536,7 @@ class PublisherService:
         result = uploaded.json()
         video_id = self._required_string(result, "id", "YouTube upload")
         return PublishReceipt(channel="youtube", mode="live", status="published", external_id=video_id,
-            external_url=f"https://www.youtube.com/watch?v={video_id}", detail="Video uploaded as unlisted.")
+            external_url=f"https://www.youtube.com/watch?v={video_id}", detail="Video uploaded as public.")
 
     def _is_live(self, provider: IntegrationProvider) -> bool:
         return self._configured(provider) and self.vault.get(provider) is not None
