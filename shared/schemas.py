@@ -414,8 +414,8 @@ class CampaignResponse(BaseModel):
     updated_at: datetime = Field(default_factory=utc_now)
 
 
-PublishTarget = Literal["linkedin", "instagram", "meta_ads_paused"]
-IntegrationProvider = Literal["linkedin", "meta_instagram", "meta_ads"]
+PublishTarget = Literal["linkedin", "instagram", "meta_ads_paused", "youtube"]
+IntegrationProvider = Literal["linkedin", "meta_instagram", "meta_ads", "youtube"]
 MetaAdsObjective = Literal["traffic", "leads", "conversions"]
 
 
@@ -478,6 +478,7 @@ class PublishRequest(BaseModel):
     pixel_id: str | None = Field(default=None, max_length=80)
     country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$")
     meta_ad: MetaAdCopySelection | None = None
+    youtube_channel_id: str | None = Field(default=None, max_length=120)
 
     @field_validator("targets")
     @classmethod

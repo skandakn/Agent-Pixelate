@@ -29,6 +29,7 @@ describe("campaignClient & Asset Builders", () => {
         },
         meta_instagram: { provider: "meta_instagram", configured: false, connected: false, mode: "sandbox_dry_run", scopes: [], detail: "Sandbox" },
         meta_ads: { provider: "meta_ads", configured: false, connected: false, mode: "sandbox_dry_run", scopes: [], detail: "Sandbox" },
+        youtube: { provider: "youtube", configured: false, connected: false, mode: "sandbox_dry_run", scopes: [], detail: "Sandbox" },
       },
       accounts: { meta_ads: [{ id: "act_123", label: "Pixelate Ads" }] },
     }), { status: 200 }));

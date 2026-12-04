@@ -69,8 +69,8 @@ export type CampaignStatus =
   | "completed"
   | "error";
 
-export type PublishTarget = "linkedin" | "instagram" | "meta_ads_paused";
-export type IntegrationProvider = "linkedin" | "meta_instagram" | "meta_ads";
+export type PublishTarget = "linkedin" | "instagram" | "meta_ads_paused" | "youtube";
+export type IntegrationProvider = "linkedin" | "meta_instagram" | "meta_ads" | "youtube";
 export type PublishMode = "live" | "sandbox_dry_run";
 export type MetaAdsObjective = "traffic" | "leads" | "conversions";
 
@@ -121,6 +121,7 @@ export interface PublishCampaignRequest {
     description: string;
     asset_id?: string;
   };
+  youtube_channel_id?: string;
 }
 
 export interface PublishCampaignResponse {

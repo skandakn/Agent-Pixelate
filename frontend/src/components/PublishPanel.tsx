@@ -30,6 +30,7 @@ const CHANNELS: Array<{
   { target: "linkedin", provider: "linkedin", label: "LinkedIn", description: "Publish an organic member post." },
   { target: "instagram", provider: "meta_instagram", label: "Instagram Business", description: "Publish an image or Reel." },
   { target: "meta_ads_paused", provider: "meta_ads", label: "Meta Ads (PAUSED Draft)", description: "Create a campaign, ad set, and paused ad." },
+  { target: "youtube", provider: "youtube", label: "YouTube", description: "Upload your campaign video as unlisted." },
 ];
 
 const CTA_OPTIONS = [
@@ -60,6 +61,8 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
     metaCountryCode,
     metaPixelId,
     setMetaAdsConfig,
+    youtubeChannelId,
+    setYoutubeChannelId,
   } = useCampaignStore();
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -128,6 +131,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
   const receiptLabel = useMemo(() => (channel: PublishTarget) => {
     if (channel === "linkedin") return "LinkedIn Post ID";
     if (channel === "instagram") return "Instagram Post ID";
+    if (channel === "youtube") return "YouTube Video ID";
     return "Meta Campaign / Ad ID";
   }, []);
 
@@ -150,7 +154,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
       </div>
 
       <div className="space-y-5 p-5">
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-4">
           {CHANNELS.map(({ target, provider, label, description }) => {
             const status = integrationStatus?.providers[provider];
             const selected = publishTargets.includes(target);
@@ -191,6 +195,15 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                     {connectingProvider === provider ? "Connecting…" : status?.connected ? "Reconnect" : "Connect"}
                   </button>
                 </div>
+                {provider === "youtube" && status?.connected && (integrationStatus?.accounts.youtube?.length ?? 0) > 0 && (
+                  <label className="mt-2 block text-[10px] font-medium text-neutral-600">YouTube channel
+                    <select aria-label="YouTube channel" value={youtubeChannelId || status.accountId || ""}
+                      onChange={(event) => setYoutubeChannelId(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-black/[0.1] bg-white px-2 py-1.5 text-xs">
+                      {integrationStatus?.accounts.youtube?.map((account) => <option key={account.id} value={account.id}>{account.label}</option>)}
+                    </select>
+                  </label>
+                )}
               </label>
             );
           })}

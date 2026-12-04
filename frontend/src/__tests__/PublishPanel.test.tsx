@@ -11,6 +11,7 @@ const sandboxStatus: IntegrationStatus = {
     linkedin: { provider: "linkedin", configured: false, connected: false, mode: "sandbox_dry_run", accountId: null, accountLabel: null, maskedToken: null, scopes: [], detail: "OAuth is not configured." },
     meta_instagram: { provider: "meta_instagram", configured: false, connected: false, mode: "sandbox_dry_run", accountId: null, accountLabel: null, maskedToken: null, scopes: [], detail: "OAuth is not configured." },
     meta_ads: { provider: "meta_ads", configured: false, connected: false, mode: "sandbox_dry_run", accountId: null, accountLabel: null, maskedToken: null, scopes: [], detail: "OAuth is not configured." },
+    youtube: { provider: "youtube", configured: false, connected: false, mode: "sandbox_dry_run", accountId: null, accountLabel: null, maskedToken: null, scopes: [], detail: "OAuth is not configured." },
   },
   accounts: {},
 };

@@ -92,6 +92,7 @@ class Settings(BaseSettings):
     linkedin_api_version: str = Field(default="202611")
     meta_client_id: str | None = Field(default=None)
     meta_graph_api_version: str = Field(default="v27.0")
+    youtube_client_id: str | None = Field(default=None)
 
     # WebSocket keepalive interval
     ws_heartbeat_interval_s: float = Field(default=20.0)

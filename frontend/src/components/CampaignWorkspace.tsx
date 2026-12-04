@@ -747,6 +747,7 @@ export function CampaignWorkspace() {
         destination_url: store.metaDestinationUrl || undefined,
         pixel_id: store.metaPixelId || undefined,
         country_code: store.metaCountryCode || undefined,
+        youtube_channel_id: store.youtubeChannelId || undefined,
         meta_ad: metaAd ? {
           headline: metaAd.headline,
           primary_text: metaAd.primaryText,

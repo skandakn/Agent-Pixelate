@@ -79,6 +79,7 @@ export interface CampaignStoreState {
   metaDestinationUrl: string;
   metaCountryCode: string;
   metaPixelId: string;
+  youtubeChannelId: string;
 
   // --- Commercial Ad Poster Customizer State ---
   selectedCreativeIndex: number;
@@ -118,6 +119,7 @@ export interface CampaignStoreState {
     "metaDailyBudget" | "metaCopyVariantIndex" | "metaObjective" | "metaCta" | "metaAdAccountId" |
     "metaPageId" | "metaDestinationUrl" | "metaCountryCode" | "metaPixelId"
   >>) => void;
+  setYoutubeChannelId: (channelId: string) => void;
   setSelectedCreativeIndex: (idx: number) => void;
   setSelectedStyleIndex: (idx: number) => void;
   setActivePosterTheme: (theme: PosterTheme) => void;
@@ -165,6 +167,7 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
   metaDestinationUrl: "",
   metaCountryCode: "",
   metaPixelId: "",
+  youtubeChannelId: "",
   selectedCreativeIndex: 0,
   selectedStyleIndex: 0,
   activePosterTheme: "billboard",
@@ -240,6 +243,7 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
   setAutoPublishAfterApprove: (autoPublishAfterApprove) => set({ autoPublishAfterApprove }),
 
   setMetaAdsConfig: (config) => set(config),
+  setYoutubeChannelId: (youtubeChannelId) => set({ youtubeChannelId }),
 
   setSelectedCreativeIndex: (selectedCreativeIndex) =>
     set({ selectedCreativeIndex, selectedStyleIndex: 0 }),
@@ -291,6 +295,7 @@ export const useCampaignStore = create<CampaignStoreState>((set) => ({
       metaDestinationUrl: "",
       metaCountryCode: "",
       metaPixelId: "",
+      youtubeChannelId: "",
       selectedCreativeIndex: 0,
       selectedStyleIndex: 0,
       selectedHeadlineIndex: 0,

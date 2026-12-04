@@ -90,6 +90,7 @@ class SecretManager:
             "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
             "LINKEDIN_CLIENT_SECRET",
             "META_CLIENT_SECRET",
+            "YOUTUBE_CLIENT_SECRET",
         ]
         return {
             "provider": self.provider,

@@ -38,11 +38,12 @@ from shared.schemas import (
 
 logger = logging.getLogger("agent_pixelate.publishers")
 
-_PROVIDERS: tuple[IntegrationProvider, ...] = ("linkedin", "meta_instagram", "meta_ads")
+_PROVIDERS: tuple[IntegrationProvider, ...] = ("linkedin", "meta_instagram", "meta_ads", "youtube")
 _TARGET_PROVIDER: dict[PublishTarget, IntegrationProvider] = {
     "linkedin": "linkedin",
     "instagram": "meta_instagram",
     "meta_ads_paused": "meta_ads",
+    "youtube": "youtube",
 }
 _OAUTH_SCOPES: dict[IntegrationProvider, tuple[str, ...]] = {
     "linkedin": ("openid", "profile", "w_member_social"),
@@ -52,6 +53,7 @@ _OAUTH_SCOPES: dict[IntegrationProvider, tuple[str, ...]] = {
         "pages_show_list",
     ),
     "meta_ads": ("ads_management", "ads_read"),
+    "youtube": ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"),
 }
 _CTA_TYPES = {
     "LEARN_MORE",
@@ -139,10 +141,12 @@ class PublisherService:
     def _client_id(self, provider: IntegrationProvider) -> str | None:
         if provider == "linkedin":
             return self.settings.linkedin_client_id
+        if provider == "youtube":
+            return self.settings.youtube_client_id
         return self.settings.meta_client_id
 
     def _client_secret(self, provider: IntegrationProvider) -> str | None:
-        secret_name = "LINKEDIN_CLIENT_SECRET" if provider == "linkedin" else "META_CLIENT_SECRET"
+        secret_name = {"linkedin": "LINKEDIN_CLIENT_SECRET", "youtube": "YOUTUBE_CLIENT_SECRET"}.get(provider, "META_CLIENT_SECRET")
         return self.secret_manager.get_secret(secret_name)
 
     def _callback_url(self, provider: IntegrationProvider) -> str:
@@ -210,6 +214,11 @@ class PublisherService:
                 "scope": " ".join(_OAUTH_SCOPES[provider]),
             }
             url = f"https://www.linkedin.com/oauth/v2/authorization?{urlencode(params)}"
+        elif provider == "youtube":
+            params = {"client_id": client_id, "redirect_uri": self._callback_url(provider), "state": state,
+                      "scope": " ".join(_OAUTH_SCOPES[provider]), "response_type": "code",
+                      "access_type": "offline", "prompt": "select_account consent"}
+            url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
         else:
             params = {
                 "client_id": client_id,
@@ -278,6 +287,21 @@ class PublisherService:
                     account_label=str(profile.get("name") or "LinkedIn member"),
                     scopes=list(_OAUTH_SCOPES[provider]),
                 )
+            elif provider == "youtube":
+                token_payload = await self._json_request(client, "POST", "https://oauth2.googleapis.com/token",
+                    data={"grant_type": "authorization_code", "code": code, "client_id": client_id,
+                          "client_secret": client_secret, "redirect_uri": redirect_uri},
+                    headers={"Content-Type": "application/x-www-form-urlencoded"}, provider_name="Google OAuth")
+                token = self._required_string(token_payload, "access_token", "Google OAuth")
+                channel_payload = await self._json_request(client, "GET", "https://www.googleapis.com/youtube/v3/channels",
+                    params={"part": "snippet", "mine": "true"},
+                    headers={"Authorization": f"Bearer {token}"}, provider_name="YouTube channels")
+                accounts = [{"id": str(item["id"]), "label": str(item.get("snippet", {}).get("title") or item["id"])}
+                            for item in channel_payload.get("items", []) if item.get("id")]
+                account = ConnectedAccount(access_token=token, expires_at=self._expiration(token_payload),
+                    account_id=accounts[0]["id"] if accounts else None,
+                    account_label=accounts[0]["label"] if accounts else None,
+                    scopes=list(_OAUTH_SCOPES[provider]), accounts=accounts)
             else:
                 token_payload = await self._json_request(
                     client,
@@ -429,6 +453,8 @@ class PublisherService:
                         receipt = await self._publish_instagram(
                             client, campaign, connection, public_base_url
                         )
+                    elif target == "youtube":
+                        receipt = await self._publish_youtube(client, campaign, connection, request)
                     else:
                         receipt = await self._publish_meta_ad(client, campaign, connection, request)
                 receipts.append(receipt)
@@ -474,6 +500,39 @@ class PublisherService:
             approval_confirmed=request.approval_confirmed,
         )
         return receipts
+
+    async def _publish_youtube(self, client: httpx.AsyncClient, campaign: CampaignResponse,
+                               connection: ConnectedAccount, request: PublishRequest) -> PublishReceipt:
+        channel_id = request.youtube_channel_id or connection.account_id
+        if not channel_id or channel_id not in {item.get("id") for item in connection.accounts}:
+            raise ValueError("Choose a YouTube channel connected to this Google account.")
+        assets = campaign.visual_output.assets if campaign.visual_output else []
+        video = next((item for item in assets if item.mime_type.startswith("video/")), None)
+        if video is None:
+            raise ValueError("This campaign has no generated video to upload to YouTube.")
+        path = self._asset_path(campaign, video)
+        if path.stat().st_size > _MAX_UPLOAD_BYTES:
+            raise ValueError("YouTube video exceeds the 512 MB upload limit.")
+        copy = next((item for item in campaign.copy_output.platform_copies if item.platform.lower() == "youtube"), None)
+        title = (copy.headline if copy else campaign.request.brand_name)[:100]
+        description = (copy.body_copy if copy else campaign.request.product_description)[:5000]
+        metadata = {"snippet": {"title": title, "description": description, "categoryId": "22"},
+                    "status": {"privacyStatus": "unlisted"}}
+        init = await client.post("https://www.googleapis.com/upload/youtube/v3/videos",
+            params={"uploadType": "resumable", "part": "snippet,status"},
+            headers={"Authorization": f"Bearer {connection.access_token}",
+                     "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": video.mime_type,
+                     "X-Upload-Content-Length": str(path.stat().st_size)}, json=metadata)
+        if init.status_code >= 400 or not init.headers.get("Location"):
+            raise PublishProviderError("YouTube upload could not be initialized.")
+        uploaded = await client.put(init.headers["Location"], content=path.read_bytes(),
+                                    headers={"Content-Type": video.mime_type})
+        if uploaded.status_code >= 400:
+            raise PublishProviderError("YouTube video upload failed.")
+        result = uploaded.json()
+        video_id = self._required_string(result, "id", "YouTube upload")
+        return PublishReceipt(channel="youtube", mode="live", status="published", external_id=video_id,
+            external_url=f"https://www.youtube.com/watch?v={video_id}", detail="Video uploaded as unlisted.")
 
     def _is_live(self, provider: IntegrationProvider) -> bool:
         return self._configured(provider) and self.vault.get(provider) is not None
