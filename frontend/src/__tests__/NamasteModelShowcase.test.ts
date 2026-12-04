@@ -1,5 +1,9 @@
+import React from "react";
+import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  NAMASTE_SHOWCASE_SECTION_CLASS,
+  NamasteCraftingMarquee,
   fetchNamasteModel,
   colorNamasteCharacter,
   removeEmbeddedLightsAndCameras,
@@ -123,5 +127,19 @@ describe("shouldShowNamasteShowcase", () => {
     expect(shouldShowNamasteShowcase("running")).toBe(true);
     expect(shouldShowNamasteShowcase("awaiting_approval")).toBe(true);
     expect(shouldShowNamasteShowcase("completed")).toBe(true);
+  });
+});
+
+describe("NamasteCraftingMarquee", () => {
+  it("renders a transparent backdrop with bright animated crafting text", () => {
+    expect(NAMASTE_SHOWCASE_SECTION_CLASS).toContain("bg-transparent");
+    expect(NAMASTE_SHOWCASE_SECTION_CLASS).not.toContain("bg-white");
+
+    const { container } = render(React.createElement(NamasteCraftingMarquee));
+    const marqueeTrack = container.querySelector(".animate-namaste-marquee");
+    expect(marqueeTrack).not.toBeNull();
+    expect(marqueeTrack?.textContent).toContain("Your campaign is being");
+    expect(marqueeTrack?.textContent).toContain("crafted");
+    expect(marqueeTrack?.textContent).not.toContain("Live 3D preview");
   });
 });

@@ -27,6 +27,37 @@ export function resolveNamasteScene(gltf: GLTF): THREE.Group {
   return modelScene;
 }
 
+const MARQUEE_COPY_INDICES = [0, 1, 2, 3] as const;
+
+export const NAMASTE_SHOWCASE_SECTION_CLASS = "relative mt-4 overflow-hidden bg-transparent";
+
+/** Renders the bright, stylish background marquee behind the transparent 3D host canvas. */
+export function NamasteCraftingMarquee() {
+  return (
+    <div
+      aria-hidden="true"
+      className="namaste-marquee-mask pointer-events-none absolute inset-x-0 top-[50%] z-0 -translate-y-1/2 select-none overflow-hidden"
+    >
+      <div className="animate-namaste-marquee whitespace-nowrap">
+        {MARQUEE_COPY_INDICES.map((index) => (
+          <span
+            key={index}
+            className="mx-6 inline-flex items-baseline gap-3 font-display text-3xl font-black uppercase tracking-[0.12em] sm:text-4xl"
+          >
+            <span className="bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 bg-clip-text text-transparent">
+              Your campaign is being
+            </span>
+            <span className="bg-gradient-to-r from-violet-600 via-fuchsia-500 to-orange-500 bg-clip-text italic text-transparent">
+              crafted
+            </span>
+            <span className="text-orange-500">✦</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function shouldShowNamasteShowcase(status: CampaignStatus): boolean {
   return status !== "idle";
 }
@@ -205,45 +236,8 @@ export function NamasteModelShowcase() {
   }, [loadAttempt]);
 
   return (
-    <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
-      <div className="relative z-10 px-4 pt-3 text-center">
-        <p className="text-[10px] font-medium text-neutral-500">Live 3D preview · Drag to explore</p>
-      </div>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-[56%] z-0 -translate-y-1/2 select-none overflow-hidden"
-      >
-        <div className="animate-namaste-marquee whitespace-nowrap">
-          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
-            Your campaign is being{" "}
-            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
-              crafted
-            </span>{" "}
-            ✦
-          </span>
-          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
-            Your campaign is being{" "}
-            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
-              crafted
-            </span>{" "}
-            ✦
-          </span>
-          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
-            Your campaign is being{" "}
-            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
-              crafted
-            </span>{" "}
-            ✦
-          </span>
-          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
-            Your campaign is being{" "}
-            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
-              crafted
-            </span>{" "}
-            ✦
-          </span>
-        </div>
-      </div>
+    <section className={NAMASTE_SHOWCASE_SECTION_CLASS}>
+      <NamasteCraftingMarquee />
       <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="relative z-10 h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
       {loadError && (
         <div role="alert" className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-rose-700 shadow-sm">
