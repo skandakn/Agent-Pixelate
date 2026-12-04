@@ -87,3 +87,18 @@
 .brutal-button:active {
   transform: translateY(0px);
 }
+
+/* Mobile-first touch & safe-area ergonomics */
+html,
+body {
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+select,
+input,
+textarea {
+  touch-action: manipulation;
+}
