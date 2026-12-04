@@ -1092,14 +1092,6 @@ export function CampaignWorkspace() {
                       <>
                         <button
                           type="button"
-                          onClick={handleApproveAndShip}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-black transition"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Approve</span>
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => setNeedsDetailDialogOpen(true)}
                           className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition"
                         >
