@@ -2,12 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+
+export async function fetchNamasteModel(
+  loader: GLTFLoader,
+  signal: AbortSignal,
+): Promise<GLTF> {
+  const modelUrl = new URL("/models/yellow-coat-girl-namaste.gltf", window.location.origin);
+  const response = await fetch(modelUrl, { signal, cache: "force-cache" });
+  if (!response.ok) throw new Error(`Model request failed (HTTP ${response.status})`);
+  const json = await response.text();
+
+  return new Promise((resolve, reject) => {
+    loader.parse(json, `${window.location.origin}/models/`, resolve, reject);
+  });
+}
 
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
 export function NamasteModelShowcase() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -45,23 +60,37 @@ export function NamasteModelShowcase() {
     observer.observe(host);
     resize();
 
-    new GLTFLoader().load("/models/yellow-coat-girl-namaste.gltf", (gltf) => {
-      model = gltf.scene;
-      model.traverse((node) => {
-        if (node instanceof THREE.Light || node instanceof THREE.Camera) node.removeFromParent();
-      });
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = bounds.getSize(new THREE.Vector3());
-      if (!Number.isFinite(size.y) || size.y <= 0) {
-        setLoadError(true);
-        return;
-      }
-      model.scale.setScalar(2.45 / size.y);
-      const scaled = new THREE.Box3().setFromObject(model);
-      const center = scaled.getCenter(new THREE.Vector3());
-      model.position.set(-center.x, -1.45 - scaled.min.y, -center.z);
-      scene.add(model);
-    }, undefined, () => setLoadError(true));
+    let disposed = false;
+    const controller = new AbortController();
+    const loader = new GLTFLoader();
+    const showLoadError = (error: unknown) => {
+      if (disposed || controller.signal.aborted) return;
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error("Namaste showcase GLTF load failed", error);
+      setLoadError(detail || "Unknown model loading error");
+    };
+
+    // Fetch explicitly so HTTP failures can be distinguished from GLTF parse errors.
+    fetchNamasteModel(loader, controller.signal)
+      .then((gltf) => {
+        if (disposed) return;
+        model = gltf.scene;
+        model.traverse((node) => {
+          if (node instanceof THREE.Light || node instanceof THREE.Camera) node.removeFromParent();
+        });
+        const bounds = new THREE.Box3().setFromObject(model);
+        const size = bounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(size.y) || size.y <= 0) {
+          setLoadError("Model file has no usable 3D bounds.");
+          return;
+        }
+        model.scale.setScalar(2.45 / size.y);
+        const scaled = new THREE.Box3().setFromObject(model);
+        const center = scaled.getCenter(new THREE.Vector3());
+        model.position.set(-center.x, -1.45 - scaled.min.y, -center.z);
+        scene.add(model);
+      })
+      .catch(showLoadError);
 
     const animate = () => {
       frame = requestAnimationFrame(animate);
@@ -87,6 +116,8 @@ export function NamasteModelShowcase() {
 
     return () => {
       cancelAnimationFrame(frame);
+      disposed = true;
+      controller.abort();
       observer.disconnect();
       host.removeEventListener("pointerdown", pointerDown);
       host.removeEventListener("pointermove", pointerMove);
@@ -102,7 +133,7 @@ export function NamasteModelShowcase() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [loadAttempt]);
 
   return (
     <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
@@ -111,7 +142,14 @@ export function NamasteModelShowcase() {
         <p className="mt-0.5 text-[10px] text-neutral-500">Drag to interact · Studio preview only</p>
       </div>
       <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
-      {loadError && <p className="absolute inset-x-3 bottom-3 rounded-lg bg-white/90 px-3 py-2 text-center text-xs text-rose-700">The 3D host could not load. Refresh to retry.</p>}
+      {loadError && (
+        <div role="alert" className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-rose-700 shadow-sm">
+          <p>3D host load failed: {loadError}</p>
+          <button type="button" className="mt-1 font-semibold underline" onClick={() => { setLoadError(null); setLoadAttempt((attempt) => attempt + 1); }}>
+            Retry model
+          </button>
+        </div>
+      )}
     </section>
   );
 }
