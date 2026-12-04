@@ -663,7 +663,6 @@ export function VideoStudioPlayer({
         paletteHexes,
         audioEnergy: currentAudioEnergy,
         heroImage: heroImageRef.current,
-        showNamasteCharacter: enableCharacter,
       });
       if (worldStage.isWebGLActive() !== isWebGLStage) {
         setIsWebGLStage(worldStage.isWebGLActive());
@@ -733,8 +732,8 @@ export function VideoStudioPlayer({
         sentences[beatIndex % Math.max(1, sentences.length)]?.trim() ||
         effectiveScript.slice(0, 68);
 
-      const showLegacyCharacter =
-        enableCharacter && !(worldStage.isWebGLActive() && worldStage.hasNamasteCharacter());
+      // Never replace the stickman video presenter with the interactive sidebar model.
+      const showLegacyCharacter = enableCharacter;
       if (showLegacyCharacter) {
         drawStickmanExplainerScene(ctx, {
           timeMs: effectiveTs,
@@ -1417,10 +1416,10 @@ export function VideoStudioPlayer({
                 {playerMode === "mp4"
                   ? activeVideo
                     ? "Rendered MP4 Track"
-                    : "Namaste 3D Preview · MP4 Rendering"
+                    : "Stickman Studio Preview · MP4 Rendering"
                   : isWebGLStage
-                    ? "Three.js WebGL 3D World + Namaste Host"
-                    : "3D Perspective Stage + Namaste Host"}
+                    ? "Three.js Product Stage + Stickman Presenter"
+                    : "3D Product Stage + Stickman Presenter"}
               </p>
             </div>
           </div>
@@ -1538,7 +1537,7 @@ export function VideoStudioPlayer({
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-400" />
                     <p className="text-sm font-medium text-white">Rendering MP4 · Live preview is ready</p>
                     <p className="text-xs leading-relaxed text-white/70">
-                      The namaste host stays visible here while the seekable video is being encoded.
+                      The stickman campaign preview stays visible here while the seekable video is being encoded.
                     </p>
                   </div>
                 </div>

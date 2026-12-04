@@ -2,6 +2,8 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { VideoStudioPlayer } from "@/components/VideoStudioPlayer";
+import { ThreeWorldStage } from "@/lib/threeWorldStage";
+import * as stickmanExplainer from "@/lib/stickmanExplainer";
 import { DEMO_PRESETS } from "@/data/presets";
 
 // Lightweight canvas 2D mock for jsdom
@@ -55,11 +57,35 @@ describe("VideoStudioPlayer", () => {
       />
     );
 
-    expect(screen.getByText(/(Three.js WebGL 3D World|3D Perspective Stage) \+ Namaste Host/i)).toBeInTheDocument();
+    expect(screen.getByText(/(Three.js Product Stage|3D Product Stage) \+ Stickman Presenter/i)).toBeInTheDocument();
     expect(screen.getByText(/Yellow Coat Girl & Namaste Host/i)).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByText("Rendering video...")).not.toBeInTheDocument();
     expect(document.querySelector("canvas")).toBeInTheDocument();
+  });
+
+  it("keeps the Namaste showcase out of video frames and preserves the stickman presenter", async () => {
+    const preset = DEMO_PRESETS[0];
+    const renderSpy = vi.spyOn(ThreeWorldStage.prototype, "renderAndComposite");
+    const stickmanSpy = vi.spyOn(stickmanExplainer, "drawStickmanExplainerScene");
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_character_separation"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        renderError={null}
+        onRenderCustomCut={vi.fn()}
+      />
+    );
+
+    await waitFor(() => expect(renderSpy).toHaveBeenCalled());
+    expect(renderSpy.mock.calls[0][1]).not.toHaveProperty("showNamasteCharacter");
+    expect(stickmanSpy).toHaveBeenCalled();
+    expect(screen.getByText(/Stickman Presenter/i)).toBeInTheDocument();
+    renderSpy.mockRestore();
+    stickmanSpy.mockRestore();
   });
 
   it("renders clean broadcast studio chrome without fake social counters or Visit Advertiser button", () => {
