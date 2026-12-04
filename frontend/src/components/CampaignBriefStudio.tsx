@@ -58,42 +58,53 @@ export function CampaignBriefStudio({
         </button>
       </div>
 
-      {/* 1-Click Starter Blueprints */}
-      <div className="mt-4">
-        <div className="flex items-center justify-between">
+      {/* Blueprint buttons are setup choices; a launched brief gets a campaign label. */}
+      {status === "idle" ? (
+        <div className="mt-4">
+          <div className="flex items-center justify-between">
+            <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-black/50">
+              Or Choose A Blueprint:
+            </span>
+            <a
+              href="/onboarding"
+              className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#10B981] hover:text-[#059669] transition"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Get Personalized Recommendations</span>
+            </a>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {DEMO_PRESETS.map((p) => {
+              const isSelected = brief.productName === p.brief.productName;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => handleApplyPreset(p.brief)}
+                  className={cn(
+                    "border border-black px-3 py-1 font-mono text-xs font-bold transition",
+                    isSelected
+                      ? "bg-[#10B981] text-black shadow-[1px_1px_0px_#000000]"
+                      : "bg-[#F3F4F6] text-black hover:bg-gray-200"
+                  )}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 border border-black/15 bg-[#F3F4F6] px-3 py-2">
           <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-black/50">
-            Or Choose A Blueprint:
+            Current Campaign
           </span>
-          <a
-            href="/onboarding"
-            className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#10B981] hover:text-[#059669] transition"
-          >
-            <Sparkles className="h-3 w-3" />
-            <span>Get Personalized Recommendations</span>
-          </a>
+          <span className="mt-1 block truncate font-mono text-xs font-bold text-black">
+            {brief.productName || "Custom Campaign"}
+          </span>
         </div>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {DEMO_PRESETS.map((p) => {
-            const isSelected = brief.productName === p.brief.productName;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                disabled={isRunning}
-                onClick={() => handleApplyPreset(p.brief)}
-                className={cn(
-                  "border border-black px-3 py-1 font-mono text-xs font-bold transition",
-                  isSelected
-                    ? "bg-[#10B981] text-black shadow-[1px_1px_0px_#000000]"
-                    : "bg-[#F3F4F6] text-black hover:bg-gray-200"
-                )}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         {/* Product Name */}
