@@ -105,6 +105,11 @@ export async function fetchIntegrationAuthUrl(
   };
 }
 
+export function getIntegrationAuthorizeUrl(provider: IntegrationProvider): string {
+  const { apiBase } = resolveBackendEndpoints();
+  return `${apiBase}/api/integrations/${provider}/authorize`;
+}
+
 export async function publishCompletedCampaign(
   campaignId: string,
   request: PublishCampaignRequest

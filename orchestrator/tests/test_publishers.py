@@ -470,6 +470,9 @@ def test_integration_endpoints_mask_tokens_and_enforce_approval(tmp_path: Path, 
         assert "linkedin-private-token" not in status_response.text
         assert "linkedin" in status_response.json()["providers"]
         assert client.get("/api/integrations/linkedin/auth-url").json()["configured"] is True
+        redirect_resp = client.get("/api/integrations/linkedin/authorize", follow_redirects=False)
+        assert redirect_resp.status_code == 302
+        assert "linkedin.com/oauth/v2/authorization" in redirect_resp.headers["location"]
         denied = client.post(
             f"/api/campaigns/{campaign.campaign_id}/publish",
             json={"targets": ["linkedin"]},

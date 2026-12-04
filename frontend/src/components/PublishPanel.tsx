@@ -8,8 +8,8 @@ import {
   PublishTarget,
 } from "@/types/campaign";
 import {
-  fetchIntegrationAuthUrl,
   fetchIntegrationStatus,
+  getIntegrationAuthorizeUrl,
 } from "@/lib/campaignClient";
 import { useCampaignStore } from "@/store/useCampaignStore";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
       setStatusError(error instanceof Error ? error.message : "Could not load connection status.");
     } finally {
       setStatusLoading(false);
+      setConnectingProvider(null);
     }
   }, [setIntegrationStatus, setMetaAdsConfig]);
 
@@ -127,37 +128,6 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
   });
   const canSubmit = Boolean(campaignId && assets && publishTargets.length && !isPublishing);
   const needsConfirm = !approved && hasLiveTarget;
-
-  const connect = async (provider: IntegrationProvider) => {
-    const popup = window.open("about:blank", "pixelate-oauth", "popup,width=640,height=760");
-    setConnectingProvider(provider);
-    setStatusError(null);
-    try {
-      const result = await fetchIntegrationAuthUrl(provider);
-      if (result.authorization_url) {
-        if (popup && !popup.closed) {
-          popup.location.href = result.authorization_url;
-          const pollTimer = window.setInterval(() => {
-            if (popup.closed) {
-              window.clearInterval(pollTimer);
-              void refreshStatus();
-            }
-          }, 700);
-          window.setTimeout(() => window.clearInterval(pollTimer), 300000);
-        } else {
-          window.location.assign(result.authorization_url);
-        }
-      } else {
-        popup?.close();
-        setStatusError(result.detail || "OAuth is not configured for this provider.");
-      }
-    } catch (error) {
-      popup?.close();
-      setStatusError(error instanceof Error ? error.message : "Could not start account connection.");
-    } finally {
-      setConnectingProvider(null);
-    }
-  };
 
   const receiptLabel = useMemo(() => (channel: PublishTarget) => {
     if (channel === "linkedin") return "LinkedIn Post ID";
@@ -214,14 +184,28 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                   <span className="truncate text-[10px] text-neutral-400" title={status?.accountLabel || undefined}>
                     {status?.accountLabel || status?.detail || "Checking connection…"}
                   </span>
-                  <button
-                    type="button"
-                    disabled={!status?.configured || connectingProvider === provider}
-                    onClick={() => void connect(provider)}
-                    className="shrink-0 text-[10px] font-semibold text-[#0071E3] hover:text-[#005bb8] disabled:text-neutral-300"
-                  >
-                    {connectingProvider === provider ? "Connecting…" : status?.connected ? "Reconnect" : "Connect"}
-                  </button>
+                  {status?.configured ? (
+                    <a
+                      href={getIntegrationAuthorizeUrl(provider)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        setStatusError(null);
+                        setConnectingProvider(provider);
+                      }}
+                      className="shrink-0 text-[10px] font-semibold text-[#0071E3] hover:text-[#005bb8]"
+                    >
+                      {connectingProvider === provider ? "Authorizing…" : status.connected ? "Reconnect" : "Connect"}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="shrink-0 text-[10px] font-semibold text-neutral-300"
+                    >
+                      Connect
+                    </button>
+                  )}
                 </div>
                 {provider === "youtube" && status?.connected && (integrationStatus?.accounts.youtube?.length ?? 0) > 0 && (
                   <label className="mt-2 block text-[10px] font-medium text-neutral-600">YouTube channel

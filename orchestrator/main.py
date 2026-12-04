@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -257,6 +257,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def integration_auth_url(provider: IntegrationProvider) -> OAuthUrlResponse:
         """Create a one-time CSRF-protected OAuth URL for a supported provider."""
         return await app.state.publishers.authorization_url(provider)
+
+    @app.get("/api/integrations/{provider}/authorize", tags=["integrations"])
+    async def integration_authorize(provider: IntegrationProvider) -> RedirectResponse:
+        """Redirect directly to the provider's OAuth screen so browsers never block async popups."""
+        auth = await app.state.publishers.authorization_url(provider)
+        if not auth.authorization_url:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=auth.detail or "OAuth credentials are not configured for this provider.",
+            )
+        return RedirectResponse(url=auth.authorization_url, status_code=status.HTTP_302_FOUND)
 
     @app.get("/api/integrations/{provider}/callback", tags=["integrations"])
     async def integration_callback(

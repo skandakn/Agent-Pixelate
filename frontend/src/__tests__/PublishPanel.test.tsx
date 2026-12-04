@@ -22,6 +22,7 @@ vi.mock("@/lib/campaignClient", () => ({
     provider: "linkedin", configured: false, authorization_url: null,
     mode: "sandbox_dry_run", detail: "OAuth is not configured.",
   })),
+  getIntegrationAuthorizeUrl: vi.fn((provider: string) => `http://localhost:8000/api/integrations/${provider}/authorize`),
 }));
 
 describe("PublishPanel", () => {
