@@ -206,16 +206,45 @@ export function NamasteModelShowcase() {
 
   return (
     <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
-      <div className="px-4 pt-3 text-center">
-        <p className="text-xs font-semibold tracking-tight text-neutral-800">
-          Your campaign is being{" "}
-          <span className="bg-gradient-to-r from-emerald-700 to-violet-600 bg-clip-text text-transparent">
-            crafted
-          </span>
-        </p>
-        <p className="mt-0.5 text-[10px] text-neutral-500">Live 3D preview · Drag to explore</p>
+      <div className="relative z-10 px-4 pt-3 text-center">
+        <p className="text-[10px] font-medium text-neutral-500">Live 3D preview · Drag to explore</p>
       </div>
-      <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-[56%] z-0 -translate-y-1/2 select-none overflow-hidden"
+      >
+        <div className="animate-namaste-marquee whitespace-nowrap">
+          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
+            Your campaign is being{" "}
+            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
+              crafted
+            </span>{" "}
+            ✦
+          </span>
+          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
+            Your campaign is being{" "}
+            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
+              crafted
+            </span>{" "}
+            ✦
+          </span>
+          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
+            Your campaign is being{" "}
+            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
+              crafted
+            </span>{" "}
+            ✦
+          </span>
+          <span className="mx-6 font-display text-3xl font-black uppercase tracking-[0.14em] text-emerald-800/20 sm:text-4xl">
+            Your campaign is being{" "}
+            <span className="bg-gradient-to-r from-emerald-700/45 to-violet-600/45 bg-clip-text text-transparent">
+              crafted
+            </span>{" "}
+            ✦
+          </span>
+        </div>
+      </div>
+      <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="relative z-10 h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
       {loadError && (
         <div role="alert" className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 px-3 py-2 text-center text-xs text-rose-700 shadow-sm">
           <p>3D host load failed: {loadError}</p>
