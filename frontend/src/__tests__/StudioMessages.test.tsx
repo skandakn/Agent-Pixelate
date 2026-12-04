@@ -12,6 +12,8 @@ describe("StudioMessages", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Welcome to Pixelate Studio" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /creative kit with a campaign poster, video card and copy card/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Studio tools")).toHaveTextContent(/Visuals\s+Video studio\s+Campaigns/);
     expect(screen.getByRole("contentinfo")).toHaveTextContent("Your campaign is being crafted");
   });
 });

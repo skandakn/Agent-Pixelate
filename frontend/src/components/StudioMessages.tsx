@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Clapperboard, Megaphone, Palette, Sparkles, Video } from "lucide-react";
 
 export function StudioWelcomeBanner() {
   return (
@@ -6,13 +6,15 @@ export function StudioWelcomeBanner() {
       aria-label="Pixelate Studio welcome"
       className="mx-auto w-full max-w-[1720px] px-4 pt-5 sm:px-6 lg:px-8"
     >
-      <div className="relative isolate overflow-hidden rounded-[26px] border border-white/15 bg-gradient-to-br from-[#071A13] via-[#075743] to-[#0F766E] px-5 py-6 text-white shadow-[0_18px_50px_rgba(5,46,34,0.22)] sm:px-8 sm:py-7">
+      <div className="relative isolate overflow-hidden rounded-[26px] border border-white/15 bg-gradient-to-br from-[#071A13] via-[#075743] to-[#0F766E] px-5 py-6 text-white shadow-[0_18px_50px_rgba(5,46,34,0.22)] sm:px-8 sm:py-7 lg:min-h-[218px]">
+        <div aria-hidden="true" className="absolute inset-0 opacity-[0.14] [background-image:radial-gradient(rgba(255,255,255,0.9)_1px,transparent_1px)] [background-size:18px_18px]" />
         <div aria-hidden="true" className="absolute -right-8 -top-16 h-48 w-48 rounded-full bg-violet-400/20 blur-3xl" />
         <div aria-hidden="true" className="absolute -bottom-20 right-1/3 h-40 w-40 rounded-full bg-emerald-300/20 blur-3xl" />
-        <div className="relative flex items-center justify-between gap-5">
-          <div>
+        <div aria-hidden="true" className="absolute left-[43%] top-0 h-full w-px bg-gradient-to-b from-transparent via-white/15 to-transparent" />
+        <div className="relative flex min-h-[164px] items-center justify-between gap-5">
+          <div className="max-w-2xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-100">
-              <span className="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,0.9)]" />
+              <Sparkles className="h-3 w-3 text-emerald-200" />
               Creative campaign studio
             </div>
             <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl lg:text-4xl">
@@ -21,10 +23,59 @@ export function StudioWelcomeBanner() {
                 Pixelate Studio
               </span>
             </h1>
+            <p className="mt-2 max-w-xl text-xs font-medium leading-relaxed text-emerald-50/75 sm:text-sm">
+              Briefs, visuals, video and launch-ready copy in one creative workspace.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2" aria-label="Studio tools">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-wider text-white/90">
+                <Palette className="h-3 w-3 text-pink-200" /> Visuals
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-wider text-white/90">
+                <Video className="h-3 w-3 text-cyan-200" /> Video studio
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-wider text-white/90">
+                <Megaphone className="h-3 w-3 text-amber-200" /> Campaigns
+              </span>
+            </div>
           </div>
-          <div aria-hidden="true" className="hidden h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] shadow-inner sm:flex">
-            <Sparkles className="h-8 w-8 text-emerald-200 drop-shadow-[0_0_12px_rgba(167,243,208,0.75)]" />
-          </div>
+          <aside
+            role="img"
+            aria-label="Studio creative kit with a campaign poster, video card and copy card"
+            className="relative hidden h-[164px] w-[345px] shrink-0 lg:block"
+          >
+            <div aria-hidden="true" className="absolute right-5 top-5 h-[126px] w-[270px] -rotate-2 rounded-2xl border border-white/20 bg-white/[0.12] p-3 shadow-2xl shadow-emerald-950/30 backdrop-blur-md">
+              <div className="mb-2 flex items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-emerald-50/80">
+                <span>Campaign kit</span>
+                <span className="inline-flex items-center gap-1 text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready</span>
+              </div>
+              <div className="flex gap-2">
+                <div className="relative flex h-[72px] w-[100px] shrink-0 flex-col justify-between overflow-hidden rounded-lg border border-white/30 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300 p-2 shadow-lg">
+                  <div aria-hidden="true" className="absolute -right-2 -top-3 h-12 w-12 rounded-full border-[6px] border-white/35" />
+                  <span className="relative rounded bg-black/20 px-1 py-0.5 font-mono text-[7px] font-black tracking-widest text-white">NEW DROP</span>
+                  <Sparkles className="relative h-5 w-5 self-end text-white drop-shadow-md" />
+                </div>
+                <div className="grid flex-1 grid-rows-2 gap-2">
+                  <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-[#0c332d]/80 px-2 text-[9px] font-bold text-white">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-cyan-300/20 text-cyan-100"><Clapperboard className="h-4 w-4" /></span>
+                    <span>VIDEO <span className="block font-mono text-[7px] font-medium text-emerald-100/65">16:9 · 9:16</span></span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-[#0c332d]/80 px-2 text-[9px] font-bold text-white">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-300/20 text-amber-100"><Megaphone className="h-4 w-4" /></span>
+                    <span>COPY <span className="block font-mono text-[7px] font-medium text-emerald-100/65">Channel ready</span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div aria-hidden="true" className="absolute right-0 top-0 rotate-6 rounded-full border border-amber-100/50 bg-gradient-to-r from-amber-200 to-yellow-100 px-3 py-1.5 font-mono text-[8px] font-black uppercase tracking-[0.16em] text-emerald-950 shadow-lg">
+              <span className="inline-flex items-center gap-1.5"><Sparkles className="h-3 w-3" /> Creative kit</span>
+            </div>
+            <div aria-hidden="true" className="absolute bottom-0 left-0 -rotate-6 rounded-full border border-violet-100/40 bg-gradient-to-r from-violet-300 to-fuchsia-200 px-3 py-1.5 font-mono text-[8px] font-black uppercase tracking-[0.16em] text-violet-950 shadow-lg">
+              Studio made ✦
+            </div>
+            <div aria-hidden="true" className="absolute bottom-2 right-2 flex h-8 w-8 rotate-12 items-center justify-center rounded-xl border border-cyan-100/40 bg-cyan-300/20 text-cyan-100 shadow-lg">
+              <Video className="h-4 w-4" />
+            </div>
+          </aside>
         </div>
       </div>
     </section>
