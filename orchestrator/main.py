@@ -206,9 +206,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "storage_dir": str(store.base_dir),
             "band": band.status_summary(),
             "adal": {
+                "framework": "AdaL / AdalFlow 1.1",
+                "mode": "adalflow_sdk_live" if (cfg.adal_api_key or cfg.gemini_api_key) else "adalflow_sdk_local",
                 "tracing_enabled": cfg.adal_tracing_enabled,
                 "llm_provider": cfg.adal_llm_provider,
                 "api_key_configured": bool(cfg.adal_api_key),
+                "provider_ready": bool(cfg.adal_api_key or cfg.gemini_api_key),
+                "zero_spend_guarded": True,
                 "rag_top_k": coordinator.adal_rag.top_k,
             },
             "finch": finch_summary,
