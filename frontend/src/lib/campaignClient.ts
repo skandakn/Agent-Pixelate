@@ -901,12 +901,18 @@ export function launchCampaignSession(
   };
 
   let videoPollAttempts = 0;
+  let hydrateInFlight = false;
+  let lastHydrateAt = 0;
 
   const hydrateFromBackend = async (
     campaignId: string,
     finalizeIfDone: boolean
   ) => {
-    if (cancelled) return;
+    if (cancelled || hydrateInFlight) return;
+    const now = Date.now();
+    if (!finalizeIfDone && now - lastHydrateAt < 1400) return;
+    hydrateInFlight = true;
+    lastHydrateAt = now;
     try {
       const res = await fetch(`${activeApiBase}/api/campaigns/${campaignId}`);
       if (!res.ok) return;
@@ -966,11 +972,11 @@ export function launchCampaignSession(
         if (adapted.videos.length > 0 && pipelineDone) {
           stopPolling();
         } else {
-          // Keep background polling active while the 5-stage Stickman MP4 pipeline completes
+          // Keep polite background polling active while the 5-stage Stickman MP4 pipeline completes
           stopPolling();
           pollInterval = setInterval(() => {
             void hydrateFromBackend(campaignId, false);
-          }, 1500);
+          }, 3000);
         }
       } else if (detail.status === "failed") {
         stopPolling();
@@ -978,6 +984,8 @@ export function launchCampaignSession(
       }
     } catch {
       // Transient fetch failure; WS or next poll will retry
+    } finally {
+      hydrateInFlight = false;
     }
   };
 
@@ -1004,7 +1012,7 @@ export function launchCampaignSession(
 
     const postGenerateWithRetry = async (): Promise<Response> => {
       let lastError: unknown = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         if (cancelled) {
           throw new Error("Campaign launch cancelled.");
         }
@@ -1020,11 +1028,16 @@ export function launchCampaignSession(
           });
           clearTimeout(timeout);
           if (
-            (resp.status === 502 || resp.status === 503 || resp.status === 504) &&
-            attempt === 0 &&
+            (resp.status === 429 || resp.status === 502 || resp.status === 503 || resp.status === 504) &&
+            attempt < 2 &&
             !cancelled
           ) {
-            await new Promise((resolve) => setTimeout(resolve, 1200));
+            const retryAfterSec = Number(resp.headers?.get?.("retry-after") || "0");
+            const delayMs =
+              resp.status === 429
+                ? Math.min(6000, Math.max(1800, retryAfterSec > 0 ? retryAfterSec * 1000 : 2000 * (attempt + 1)))
+                : 1200;
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
             continue;
           }
           return resp;
@@ -1089,10 +1102,10 @@ export function launchCampaignSession(
       const streamedVideos: CampaignVideoAsset[] = [];
       let wsConnected = false;
 
-      // Fast background poll so UI hydrates immediately even if proxy buffers WS
+      // Polite background poll (prevents Render edge HTTP 429 bursts when WS buffers)
       pollInterval = setInterval(() => {
         void hydrateFromBackend(campaignId, true);
-      }, 600);
+      }, 2200);
 
       const wsTarget = data.ws_url?.startsWith("ws")
         ? data.ws_url
@@ -1167,8 +1180,8 @@ export function launchCampaignSession(
               const rawAsset = (payload.asset || parsed.asset) as BackendVisualAsset | undefined;
               const isVideoAsset = Boolean(
                 rawAsset &&
-                  (rawAsset.mime_type?.startsWith("video/") ||
-                    rawAsset.asset_url.toLowerCase().endsWith(".mp4"))
+                (rawAsset.mime_type?.startsWith("video/") ||
+                  rawAsset.asset_url.toLowerCase().endsWith(".mp4"))
               );
               if (rawAsset && rawAsset.asset_url && !isVideoAsset) {
                 const resolvedUrl = rawAsset.asset_url.startsWith("http")
@@ -2306,14 +2319,14 @@ export function buildSimulatedVideoPipelineRun(
         ? [{ ar: "9:16", style: autoStyle, role: "vertical_short" }]
         : preset === "ab_suite"
           ? [
-              { ar: "16:9", style: autoStyle, role: "master" },
-              { ar: "9:16", style: autoStyle, role: "vertical_short" },
-              { ar: "16:9", style: autoVariant, role: "ab_variant" },
-            ]
+            { ar: "16:9", style: autoStyle, role: "master" },
+            { ar: "9:16", style: autoStyle, role: "vertical_short" },
+            { ar: "16:9", style: autoVariant, role: "ab_variant" },
+          ]
           : [
-              { ar: "16:9", style: autoStyle, role: "master" },
-              { ar: "9:16", style: autoStyle, role: "vertical_short" },
-            ];
+            { ar: "16:9", style: autoStyle, role: "master" },
+            { ar: "9:16", style: autoStyle, role: "vertical_short" },
+          ];
 
   const cuts: VideoPipelineCutArtifact[] = specs.map((sp, i) => ({
     video: {
@@ -2518,13 +2531,13 @@ export async function fetchFinchSkillsCatalog(): Promise<{
     const t = raw.telemetry as RawRecord | undefined;
     const telemetry: FinchTelemetrySummary | null = t
       ? {
-          provider: asStr(t.provider, "finchtech.ai"),
-          mcpUrl: asStr(t.mcp_url, "https://www.finchtech.ai/mcp"),
-          apiKeyConfigured: Boolean(t.api_key_configured),
-          totalSkills: asNum(t.total_skills, skills.length),
-          totalInvocations: asNum(t.total_invocations, 0),
-          countsBySkill: (t.counts_by_skill as Record<string, number>) || {},
-        }
+        provider: asStr(t.provider, "finchtech.ai"),
+        mcpUrl: asStr(t.mcp_url, "https://www.finchtech.ai/mcp"),
+        apiKeyConfigured: Boolean(t.api_key_configured),
+        totalSkills: asNum(t.total_skills, skills.length),
+        totalInvocations: asNum(t.total_invocations, 0),
+        countsBySkill: (t.counts_by_skill as Record<string, number>) || {},
+      }
       : null;
     return { skills, telemetry };
   } catch {

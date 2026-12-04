@@ -329,4 +329,55 @@ describe("campaignClient & Asset Builders", () => {
     expect(completedIds.length).toBe(1);
     expect(pipelineUpdates).toEqual([2]);
   });
+
+  it("retries transient HTTP 429 on /api/campaigns/generate without falling back to Mock Studio Mode", async () => {
+    const modes: string[] = [];
+    const campaignIds: string[] = [];
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ "retry-after": "0" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({
+          campaign_id: "camp_recovered_429",
+          ws_url: "/ws/campaign/camp_recovered_429",
+        }),
+      })
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          campaign_id: "camp_recovered_429",
+          status: "completed",
+          request: {
+            brand_name: "Aether Pods Pro",
+            product_description: "Noise-canceling earbuds",
+            target_audience: "Creators",
+            brand_tone: "Bold",
+            platforms: ["Instagram"],
+          },
+        }),
+      });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const controller = launchCampaignSession(DEMO_PRESETS[0].brief, false, {
+      onCampaignId: (id) => campaignIds.push(id),
+      onModeResolved: (mode) => modes.push(mode),
+      onEvent: () => {},
+      onPartialAssets: () => {},
+      onComplete: () => {},
+      onError: () => {},
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    controller.cancel();
+
+    expect(campaignIds).toContain("camp_recovered_429");
+    expect(modes).toEqual(["live"]);
+  });
 });
