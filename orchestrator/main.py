@@ -263,12 +263,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         code: str | None = Query(default=None, min_length=1),
         state: str | None = Query(default=None, min_length=1),
         error: str | None = Query(default=None),
+        error_description: str | None = Query(default=None),
     ) -> HTMLResponse:
-        """Validate OAuth state, store the provider token server-side, and close the popup."""
+        """Validate OAuth state, store the provider token server-side, and notify the studio UI."""
         if error:
+            safe_reason = f"{error}{f': {error_description}' if error_description else ''}"
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="The provider did not authorize this connection.",
+                detail=f"The provider did not authorize this connection ({safe_reason}).",
             )
         if not code or not state:
             raise HTTPException(
@@ -285,13 +287,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         frontend_origin = cfg.frontend_public_url.rstrip("/")
         frontend_origin = f"{urlsplit(frontend_origin).scheme}://{urlsplit(frontend_origin).netloc}"
         message = json.dumps(
-            {"type": "pixelate:integration-connected", "provider": provider}
+            {"type": "pixelate:integration-connected", "provider": provider, "ts": utc_now().isoformat()}
         ).replace("<", "\\u003c")
         page = (
             "<!doctype html><html><head><meta charset='utf-8'><title>Connected</title></head>"
-            "<body><main><h1>Account connected</h1>"
-            "<p>You can close this window and return to Agent Pixelate.</p></main>"
-            f"<script>if(window.opener){{window.opener.postMessage({message},{json.dumps(frontend_origin)});window.close();}}</script>"
+            "<body style='font-family:system-ui,sans-serif;padding:24px'><main><h1>Account connected</h1>"
+            "<p>You can close this window and return to Agent Pixelate.</p>"
+            f"<p><a href='{frontend_origin or '/'}'>Return to Agent Pixelate Studio</a></p></main>"
+            "<script>"
+            f"try{{localStorage.setItem('pixelate:integration-connected',{json.dumps(message)});}}catch(e){{}}"
+            f"try{{if(typeof BroadcastChannel!=='undefined'){{var bc=new BroadcastChannel('pixelate:integrations');bc.postMessage({message});bc.close();}}}}catch(e){{}}"
+            f"try{{if(window.opener){{window.opener.postMessage({message},{json.dumps(frontend_origin)});}}}}catch(e){{}}"
+            "try{window.close();}catch(e){}"
+            "</script>"
             "</body></html>"
         )
         return HTMLResponse(page, headers={"Cache-Control": "no-store"})

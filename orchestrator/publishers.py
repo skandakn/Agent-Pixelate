@@ -175,6 +175,8 @@ class PublisherService:
                 detail = "No Instagram Business account is available for this Meta login."
             elif provider == "meta_ads" and not connection.accounts:
                 detail = "No Meta ad account is available for this login."
+            elif provider == "youtube" and not connection.accounts:
+                detail = "No YouTube channel was found on this Google account."
 
             result[provider] = IntegrationAccountStatus(
                 provider=provider,
@@ -506,7 +508,9 @@ class PublisherService:
         channel_id = request.youtube_channel_id or connection.account_id
         if not channel_id or channel_id not in {item.get("id") for item in connection.accounts}:
             raise ValueError("Choose a YouTube channel connected to this Google account.")
-        assets = campaign.visual_output.assets if campaign.visual_output else []
+        assets = list(campaign.visual_output.assets if campaign.visual_output else [])
+        if campaign.video_pipeline and campaign.video_pipeline.cuts:
+            assets.extend(cut.asset for cut in campaign.video_pipeline.cuts if cut.asset)
         video = next((item for item in assets if item.mime_type.startswith("video/")), None)
         if video is None:
             raise ValueError("This campaign has no generated video to upload to YouTube.")
@@ -566,8 +570,20 @@ class PublisherService:
         except httpx.HTTPError as exc:
             raise PublishProviderError(f"{provider_name} request failed.") from exc
         if response.is_error:
+            reason = ""
+            try:
+                err_json = response.json()
+                if isinstance(err_json, dict):
+                    err_obj = err_json.get("error")
+                    if isinstance(err_obj, dict):
+                        reason = str(err_obj.get("message") or err_obj.get("status") or "")
+                    else:
+                        reason = str(err_json.get("error_description") or err_obj or "")
+            except ValueError:
+                reason = ""
+            suffix = f": {reason[:160]}" if reason else ""
             raise PublishProviderError(
-                f"{provider_name} rejected the request (HTTP {response.status_code})."
+                f"{provider_name} rejected the request (HTTP {response.status_code}){suffix}."
             )
         try:
             result = response.json()

@@ -94,8 +94,28 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === "pixelate:integration-connected") void refreshStatus();
     };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === "pixelate:integration-connected") void refreshStatus();
+    };
+    const handleFocus = () => {
+      void refreshStatus();
+    };
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel("pixelate:integrations");
+      channel.onmessage = (event) => {
+        if (event.data?.type === "pixelate:integration-connected") void refreshStatus();
+      };
+    }
     window.addEventListener("message", handleConnected);
-    return () => window.removeEventListener("message", handleConnected);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      window.removeEventListener("message", handleConnected);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleFocus);
+      channel?.close();
+    };
   }, [refreshStatus]);
 
   const selectedMetaAd = assets?.metaAds[metaCopyVariantIndex] ?? assets?.metaAds[0];
@@ -111,11 +131,22 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
   const connect = async (provider: IntegrationProvider) => {
     const popup = window.open("about:blank", "pixelate-oauth", "popup,width=640,height=760");
     setConnectingProvider(provider);
+    setStatusError(null);
     try {
       const result = await fetchIntegrationAuthUrl(provider);
       if (result.authorization_url) {
-        if (popup) popup.location.href = result.authorization_url;
-        else window.location.assign(result.authorization_url);
+        if (popup && !popup.closed) {
+          popup.location.href = result.authorization_url;
+          const pollTimer = window.setInterval(() => {
+            if (popup.closed) {
+              window.clearInterval(pollTimer);
+              void refreshStatus();
+            }
+          }, 700);
+          window.setTimeout(() => window.clearInterval(pollTimer), 300000);
+        } else {
+          window.location.assign(result.authorization_url);
+        }
       } else {
         popup?.close();
         setStatusError(result.detail || "OAuth is not configured for this provider.");
@@ -160,8 +191,8 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
             const selected = publishTargets.includes(target);
             const live = status?.mode === "live";
             return (
-              <label key={target} className={cn("block rounded-xl border p-3 transition", selected ? "border-neutral-900 bg-neutral-50" : "border-black/[0.08] bg-white")}>
-                <div className="flex items-start justify-between gap-2">
+              <div key={target} className={cn("block rounded-xl border p-3 transition", selected ? "border-neutral-900 bg-neutral-50" : "border-black/[0.08] bg-white")}>
+                <label className="flex cursor-pointer items-start justify-between gap-2">
                   <span className="flex items-start gap-2">
                     <input
                       aria-label={`Publish to ${label}`}
@@ -178,7 +209,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                   <span className={cn("shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold", live ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
                     {live ? "Live connected" : "Sandbox"}
                   </span>
-                </div>
+                </label>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-black/[0.05] pt-2">
                   <span className="truncate text-[10px] text-neutral-400" title={status?.accountLabel || undefined}>
                     {status?.accountLabel || status?.detail || "Checking connection…"}
@@ -186,10 +217,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                   <button
                     type="button"
                     disabled={!status?.configured || connectingProvider === provider}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void connect(provider);
-                    }}
+                    onClick={() => void connect(provider)}
                     className="shrink-0 text-[10px] font-semibold text-[#0071E3] hover:text-[#005bb8] disabled:text-neutral-300"
                   >
                     {connectingProvider === provider ? "Connecting…" : status?.connected ? "Reconnect" : "Connect"}
@@ -204,7 +232,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
                     </select>
                   </label>
                 )}
-              </label>
+              </div>
             );
           })}
         </div>
