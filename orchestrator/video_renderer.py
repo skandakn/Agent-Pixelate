@@ -2485,18 +2485,6 @@ def _render_frame(
             is_vertical=is_vertical,
             point_target=stickman_point_target,
         )
-        _draw_character_host_overlay(
-            overlay,
-            t=t,
-            duration=duration,
-            width=width,
-            height=height,
-            pad=pad,
-            avatar=spec.character_avatar,
-            fonts=fonts,
-            accent_rgb=accent_rgb,
-            is_vertical=is_vertical,
-        )
 
     # 5. Bottom Progress Timeline Bar + Beat Notch Markers
     bar_y = height - pad - 14
