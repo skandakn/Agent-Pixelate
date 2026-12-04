@@ -282,10 +282,6 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-[#FBFBFD] p-3">
           <label className="flex items-center gap-2 text-xs text-neutral-700">
-            <input type="checkbox" checked={autoPublishAfterApprove} onChange={(event) => setAutoPublishAfterApprove(event.target.checked)} className="h-3.5 w-3.5 rounded border-neutral-300 text-neutral-900" />
-            Auto-publish after Approve
-          </label>
-          <label className="flex items-center gap-2 text-xs text-neutral-700">
             <input type="checkbox" checked={publishApprovalConfirmed} onChange={(event) => setPublishApprovalConfirmed(event.target.checked)} className="h-3.5 w-3.5 rounded border-neutral-300 text-neutral-900" />
             I approve these campaign assets for publishing
           </label>
