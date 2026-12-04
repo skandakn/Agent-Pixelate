@@ -72,7 +72,7 @@ describe("PublishPanel", () => {
     expect(screen.getByLabelText(/Daily budget/)).toHaveValue(20);
     expect(screen.getByLabelText("Objective")).toHaveValue("traffic");
     expect(screen.getByLabelText("Call to action")).toHaveValue("LEARN_MORE");
-    expect(screen.getByRole("button", { name: /Push PAUSED Draft to Meta Ads/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Push to Meta Ads/ })).toBeEnabled();
     expect(screen.getByRole("heading", { name: "Delivery receipts" })).toBeInTheDocument();
     expect(screen.getByText("sandbox_123")).toBeInTheDocument();
     expect(screen.getByText(/Sandbox mode/)).toBeInTheDocument();

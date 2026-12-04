@@ -29,7 +29,7 @@ const CHANNELS: Array<{
 }> = [
   { target: "linkedin", provider: "linkedin", label: "LinkedIn", description: "Publish an organic member post." },
   { target: "instagram", provider: "meta_instagram", label: "Instagram Business", description: "Publish an image or Reel." },
-  { target: "meta_ads_paused", provider: "meta_ads", label: "Meta Ads (PAUSED Draft)", description: "Create a campaign, ad set, and paused ad." },
+  { target: "meta_ads_paused", provider: "meta_ads", label: "Meta Ads", description: "Create a campaign, ad set, and paused ad." },
   { target: "youtube", provider: "youtube", label: "YouTube", description: "Upload your campaign video as public." },
 ];
 
@@ -299,7 +299,7 @@ export function PublishPanel({ campaignId, assets, approved, onPublish }: Publis
             className="inline-flex items-center gap-2 rounded-full bg-[#0071E3] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005fc4] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isPublishing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-            {publishTargets.includes("meta_ads_paused") ? "Publish Now / Push PAUSED Draft to Meta Ads" : "Publish Now"}
+            {publishTargets.includes("meta_ads_paused") ? "Publish Now / Push to Meta Ads" : "Publish Now"}
           </button>
         </div>
 
