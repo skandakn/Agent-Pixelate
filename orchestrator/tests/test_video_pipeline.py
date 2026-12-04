@@ -41,7 +41,7 @@ def _fake_campaign(*, brand: str = "LumaDrop", tone: str = "Minimalist", desc: s
 
 
 def test_video_pipeline_defaults_to_fast_frame_rate() -> None:
-    assert VideoPipelineRequest().fps == 15
+    assert VideoPipelineRequest().fps == 12
 
 
 def test_select_director_plan_matches_tones_domains_and_presets() -> None:

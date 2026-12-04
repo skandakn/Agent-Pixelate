@@ -2531,8 +2531,8 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg binary not found on PATH; cannot encode MP4 video.")
 
-    # 640x360 / 360x640 at 15fps keeps preview quality while reducing encode work.
-    width, height = (360, 640) if spec.aspect_ratio == "9:16" else (640, 360)
+    # Fast demo profile: 480x270 / 270x480 at 12fps cuts frame work by about 55%.
+    width, height = (270, 480) if spec.aspect_ratio == "9:16" else (480, 270)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
 
     palette = spec.palette if len(spec.palette) >= 3 else ["#09090B", "#8B5CF6", "#06B6D4", "#F8FAFC"]

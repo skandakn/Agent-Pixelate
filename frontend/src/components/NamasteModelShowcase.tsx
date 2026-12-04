@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
 export function NamasteModelShowcase() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -20,7 +21,7 @@ export function NamasteModelShowcase() {
     scene.add(key);
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     camera.position.set(0, 1.15, 5.6);
-    camera.lookAt(0, 1.05, 0);
+    camera.lookAt(0, -0.15, 0);
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -51,12 +52,16 @@ export function NamasteModelShowcase() {
       });
       const bounds = new THREE.Box3().setFromObject(model);
       const size = bounds.getSize(new THREE.Vector3());
+      if (!Number.isFinite(size.y) || size.y <= 0) {
+        setLoadError(true);
+        return;
+      }
       model.scale.setScalar(2.45 / size.y);
       const scaled = new THREE.Box3().setFromObject(model);
       const center = scaled.getCenter(new THREE.Vector3());
-      model.position.set(-center.x, -scaled.min.y - 0.08, -center.z);
+      model.position.set(-center.x, -1.45 - scaled.min.y, -center.z);
       scene.add(model);
-    });
+    }, undefined, () => setLoadError(true));
 
     const animate = () => {
       frame = requestAnimationFrame(animate);
@@ -100,12 +105,13 @@ export function NamasteModelShowcase() {
   }, []);
 
   return (
-    <section className="mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
+    <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
       <div className="px-4 pt-3 text-center">
         <p className="text-xs font-semibold text-neutral-800">Namaste Studio Host</p>
         <p className="mt-0.5 text-[10px] text-neutral-500">Drag to interact · Studio preview only</p>
       </div>
       <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
+      {loadError && <p className="absolute inset-x-3 bottom-3 rounded-lg bg-white/90 px-3 py-2 text-center text-xs text-rose-700">The 3D host could not load. Refresh to retry.</p>}
     </section>
   );
 }

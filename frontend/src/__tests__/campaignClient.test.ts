@@ -300,7 +300,7 @@ describe("campaignClient & Asset Builders", () => {
 
     const run = await runAutomatedVideoPipeline("camp_live_9", { preset: "social_duo" });
     const request = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
-    expect(request.fps).toBe(15);
+    expect(request.fps).toBe(12);
     expect(run.pipelineId).toBe("vpipe_live_9");
     expect(run.selectedShotStyle).toBe("cyberpunk_neon");
     expect(run.qaScore).toBe(100);
