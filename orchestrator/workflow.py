@@ -196,7 +196,7 @@ _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
         "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80",
     ],
     "footwear_apparel": [
-        "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1687511845973-b6225ffec7e3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1515955656352-a1fa3ffcd111?auto=format&fit=crop&w=1200&q=80",
@@ -372,7 +372,7 @@ class CampaignCoordinator:
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._http: httpx.AsyncClient | None = None
         # Cap concurrent FFmpeg encodes at 2 so parallel video batches never saturate container CPU/RAM.
-        self._video_semaphore = asyncio.Semaphore(2)
+        self._video_semaphore = asyncio.Semaphore(1)
         self._gemini_image_disabled: bool = False
 
         # Register push callbacks from the BAND @mention router directly onto agent dispatchers
