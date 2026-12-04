@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchNamasteModel,
+  colorNamasteCharacter,
   removeEmbeddedLightsAndCameras,
   resolveNamasteScene,
 } from "@/components/NamasteModelShowcase";
@@ -79,5 +80,38 @@ describe("removeEmbeddedLightsAndCameras", () => {
     expect(() => removeEmbeddedLightsAndCameras(model)).not.toThrow();
     expect(model.children).toEqual([character, finalMesh]);
     expect(() => model.traverse(() => undefined)).not.toThrow();
+  });
+});
+
+describe("colorNamasteCharacter", () => {
+  it("adds the reference palette to hair, face, eyes, coat, hands, pockets, and legs", () => {
+    const model = new THREE.Group();
+    const addMesh = (center: [number, number, number], size: [number, number, number]) => {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(...size),
+        new THREE.MeshStandardMaterial({ color: "white" }),
+      );
+      mesh.position.set(...center);
+      model.add(mesh);
+      return mesh;
+    };
+
+    const hair = addMesh([0, 3.33, -0.17], [0.86, 0.88, 0.77]);
+    const face = addMesh([0, 3.16, -0.18], [0.68, 0.95, 0.65]);
+    const eye = addMesh([0.15, 3.23, 0.12], [0.18, 0.05, 0.06]);
+    const coat = addMesh([0, 2.23, -0.21], [1.23, 1.72, 1.11]);
+    const hand = addMesh([0.11, 2.55, 0.55], [0.37, 0.35, 0.38]);
+    const pocket = addMesh([-0.36, 1.98, 0.06], [0.23, 0.27, 0.24]);
+    const leg = addMesh([0.22, 0.52, -0.13], [0.4, 1.07, 0.5]);
+
+    colorNamasteCharacter(model);
+
+    expect((hair.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("f97316");
+    expect((face.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("f4bda8");
+    expect((eye.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("24150f");
+    expect((coat.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("ffc928");
+    expect((hand.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("12bfa5");
+    expect((pocket.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("fff0d7");
+    expect((leg.material as THREE.MeshStandardMaterial).color.getHexString()).toBe("f2b9a1");
   });
 });

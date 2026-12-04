@@ -34,6 +34,45 @@ export function removeEmbeddedLightsAndCameras(model: THREE.Group): void {
   nodesToRemove.forEach((node) => node.removeFromParent());
 }
 
+export function characterColorForBounds(bounds: THREE.Box3): string {
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+
+  if (center.y > 3.25 && size.x > 0.4) return "#F97316"; // orange hair
+  if (center.y > 3.0 && center.y < 3.3 && size.x < 0.25 && size.y < 0.15) return "#24150F"; // eyes and mouth
+  if (center.y > 3.0) return "#F4BDA8"; // face
+  if (center.y >= 2.45 && center.y < 2.95 && center.z > 0.38 && size.x > 0.25) return "#12BFA5"; // hands
+  if (center.y >= 2.45 && center.y < 2.95 && center.z > 0.38 && size.x < 0.15) return "#FFF7E8"; // coat detail
+  if (center.y > 1.75 && center.y < 2.15 && Math.abs(center.x) > 0.25) return "#FFF0D7"; // coat pockets
+  if (center.y < 1.75) return "#F2B9A1"; // legs
+  return "#FFC928"; // yellow coat and sleeves
+}
+
+export function colorNamasteCharacter(model: THREE.Group): void {
+  model.updateMatrixWorld(true);
+  const sourceMaterials = new Set<THREE.Material>();
+
+  model.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const bounds = new THREE.Box3().setFromObject(node);
+    const color = characterColorForBounds(bounds);
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    materials.forEach((material) => sourceMaterials.add(material));
+    const tinted = materials.map((material) => {
+      const copy = material.clone();
+      if ("color" in copy) copy.color.set(color);
+      if (copy instanceof THREE.MeshStandardMaterial) {
+        copy.roughness = 0.78;
+        copy.metalness = 0;
+      }
+      return copy;
+    });
+    node.material = Array.isArray(node.material) ? tinted : tinted[0];
+  });
+
+  sourceMaterials.forEach((material) => material.dispose());
+}
+
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
 export function NamasteModelShowcase() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -60,6 +99,7 @@ export function NamasteModelShowcase() {
     host.appendChild(renderer.domElement);
 
     let model: THREE.Group | null = null;
+    let modelBaseY = 0;
     let frame = 0;
     let dragging = false;
     let lastX = 0;
@@ -102,16 +142,22 @@ export function NamasteModelShowcase() {
         const scaled = new THREE.Box3().setFromObject(model);
         const center = scaled.getCenter(new THREE.Vector3());
         model.position.set(-center.x, -1.45 - scaled.min.y, -center.z);
+        colorNamasteCharacter(model);
+        modelBaseY = model.position.y;
         scene.add(model);
       })
       .catch(showLoadError);
 
-    const animate = () => {
+    const animate = (timestamp: number) => {
       frame = requestAnimationFrame(animate);
-      if (model) model.rotation.y += (targetRotation - model.rotation.y) * 0.08;
+      if (model) {
+        const idleTurn = Math.sin(timestamp * 0.00028) * 0.12;
+        model.rotation.y += (targetRotation + idleTurn - model.rotation.y) * 0.035;
+        model.position.y = modelBaseY + Math.sin(timestamp * 0.0012) * 0.018;
+      }
       renderer.render(scene, camera);
     };
-    animate();
+    animate(0);
     const pointerDown = (event: PointerEvent) => {
       dragging = true;
       lastX = event.clientX;
@@ -153,7 +199,7 @@ export function NamasteModelShowcase() {
     <section className="relative mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-white/80 to-emerald-50/70 shadow-sm">
       <div className="px-4 pt-3 text-center">
         <p className="text-xs font-semibold text-neutral-800">Namaste Studio Host</p>
-        <p className="mt-0.5 text-[10px] text-neutral-500">Drag to interact · Studio preview only</p>
+        <p className="mt-0.5 text-[10px] text-neutral-500">Live 3D preview · Drag to explore</p>
       </div>
       <div ref={hostRef} aria-label="Interactive 3D Namaste host model" role="img" className="h-[270px] w-full cursor-grab touch-pan-y active:cursor-grabbing" />
       {loadError && (
