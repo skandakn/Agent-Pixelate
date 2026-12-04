@@ -18,6 +18,14 @@ export async function fetchNamasteModel(
   });
 }
 
+export function resolveNamasteScene(gltf: GLTF): THREE.Group {
+  const modelScene = gltf.scene ?? gltf.scenes?.[0];
+  if (!modelScene || typeof modelScene.traverse !== "function") {
+    throw new Error("The 3D model file does not contain a usable scene.");
+  }
+  return modelScene;
+}
+
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
 export function NamasteModelShowcase() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -74,7 +82,7 @@ export function NamasteModelShowcase() {
     fetchNamasteModel(loader, controller.signal)
       .then((gltf) => {
         if (disposed) return;
-        model = gltf.scene;
+        model = resolveNamasteScene(gltf);
         model.traverse((node) => {
           if (node instanceof THREE.Light || node instanceof THREE.Camera) node.removeFromParent();
         });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchNamasteModel } from "@/components/NamasteModelShowcase";
+import { fetchNamasteModel, resolveNamasteScene } from "@/components/NamasteModelShowcase";
 import type { GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import * as THREE from "three";
 
 describe("fetchNamasteModel", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -36,5 +37,28 @@ describe("fetchNamasteModel", () => {
       "Model request failed (HTTP 503)",
     );
     expect(parse).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveNamasteScene", () => {
+  it("uses the first declared scene when the GLTF has no default scene", () => {
+    const declaredScene = new THREE.Group();
+    const gltf = { scene: undefined, scenes: [declaredScene] } as unknown as GLTF;
+
+    expect(resolveNamasteScene(gltf)).toBe(declaredScene);
+  });
+
+  it("returns the default scene when one exists", () => {
+    const defaultScene = new THREE.Group();
+    const otherScene = new THREE.Group();
+    const gltf = { scene: defaultScene, scenes: [otherScene] } as GLTF;
+
+    expect(resolveNamasteScene(gltf)).toBe(defaultScene);
+  });
+
+  it("shows a clear error for an asset without any scenes", () => {
+    const gltf = { scene: undefined, scenes: [] } as unknown as GLTF;
+
+    expect(() => resolveNamasteScene(gltf)).toThrow("does not contain a usable scene");
   });
 });
