@@ -3,7 +3,7 @@ services:
     name: agent-pixelate
     runtime: docker
     repo: https://github.com/skandakn/Agent-Pixelate
-    branch: feat/orchestrator-infra
+    branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
