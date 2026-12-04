@@ -121,15 +121,15 @@ def test_character_and_youtube_overlay_drawing():
 
 
 def test_resolve_edge_voice_and_foley_sfx_wav():
-    assert resolve_edge_voice("maya", "Bold") == "en-US-JennyNeural"
+    assert resolve_edge_voice("maya", "Bold") == "en-US-AvaNeural"
     assert resolve_edge_voice("leo", "Minimalist") == "en-US-AndrewNeural"
     assert resolve_edge_voice("aria", "Warm") == "en-US-AriaNeural"
     assert resolve_edge_voice("emma", "Bold") == "en-US-EmmaNeural"
     assert resolve_edge_voice("sonia", "Luxury") == "en-GB-SoniaNeural"
     assert resolve_edge_voice("brian", "Bold") == "en-US-BrianNeural"
     assert resolve_edge_voice("steffan", "Bold") == "en-US-SteffanNeural"
-    assert resolve_edge_voice("auto", "Electric Tech") == "en-US-JennyNeural"
-    assert resolve_edge_voice() == "en-US-JennyNeural"
+    assert resolve_edge_voice("auto", "Electric Tech") == "en-US-AvaNeural"
+    assert resolve_edge_voice() == "en-US-AvaNeural"
 
     foley = synthesize_foley_sfx_wav(duration_sec=4.0, scene_cuts=(1.0, 2.5))
     assert foley[:4] == b"RIFF"

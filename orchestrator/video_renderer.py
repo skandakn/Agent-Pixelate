@@ -665,12 +665,12 @@ def _cache_voiceover_and_return(
 
 # Curated Neural Voice Personas (voice_id -> (edge_tts_name, pitch, rate_delta_pct, is_male))
 VOICE_PROFILES: dict[str, tuple[str, str, int, bool]] = {
-    "maya": ("en-US-JennyNeural", "+3Hz", 2, False),
-    "zira": ("en-US-JennyNeural", "+3Hz", 2, False),
-    "jenny": ("en-US-JennyNeural", "+3Hz", 2, False),
-    "aria": ("en-US-AriaNeural", "+2Hz", 0, False),
-    "emma": ("en-US-EmmaNeural", "+2Hz", 4, False),
-    "sonia": ("en-GB-SoniaNeural", "+1Hz", -2, False),
+    "maya": ("en-US-AvaNeural", "+0Hz", -4, False),
+    "zira": ("en-US-AvaNeural", "+0Hz", -4, False),
+    "jenny": ("en-US-JennyNeural", "+0Hz", -3, False),
+    "aria": ("en-US-AriaNeural", "+0Hz", -3, False),
+    "emma": ("en-US-EmmaNeural", "+0Hz", -2, False),
+    "sonia": ("en-GB-SoniaNeural", "+0Hz", -4, False),
     "leo": ("en-US-AndrewNeural", "+0Hz", 1, True),
     "david": ("en-US-AndrewNeural", "+0Hz", 1, True),
     "andrew": ("en-US-AndrewNeural", "+0Hz", 1, True),
@@ -757,7 +757,7 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(0.8, min(8.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "1.5"))))
+    timeout_sec = max(1.0, min(12.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "6.0"))))
     cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "120")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
