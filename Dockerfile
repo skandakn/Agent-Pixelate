@@ -30,6 +30,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ORCHESTRATOR_HOST=0.0.0.0 \
     ORCHESTRATOR_PORT=8000 \
     PORT=8000 \
+    KOKORO_MODEL_DIR=/app/models/kokoro \
     AGENT37_RUNTIME=gvisor
 
 # Install ffmpeg, espeak-ng fallback TTS & DejaVu TrueType fonts for cinematic MP4 video rendering
@@ -48,6 +49,13 @@ WORKDIR /app
 # Install Python dependencies
 COPY orchestrator/requirements.txt /app/orchestrator/requirements.txt
 RUN pip install --no-cache-dir -r /app/orchestrator/requirements.txt
+
+# Pre-bake open-source Kokoro-82M int8 human-like neural TTS models into /app/models/kokoro
+RUN mkdir -p /app/models/kokoro \
+    && python -c "import urllib.request; \
+urllib.request.urlretrieve('https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx', '/app/models/kokoro/kokoro-v1.0.int8.onnx'); \
+urllib.request.urlretrieve('https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin', '/app/models/kokoro/voices-v1.0.bin')" \
+    && chown -R pixelate:pixelate /app/models
 
 # Copy backend packages and built frontend bundle
 COPY --chown=pixelate:pixelate shared /app/shared

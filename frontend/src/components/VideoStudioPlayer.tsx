@@ -550,6 +550,19 @@ export function VideoStudioPlayer({
     if (isAuditioning || isSynthesizingAudio) {
       stopSpeechNarration();
     } else {
+      // Unlock AudioContext synchronously within the user gesture for mobile Safari/Chrome
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = audioCtxRef.current ?? new AudioCtx();
+          audioCtxRef.current = ctx;
+          if (ctx.state === "suspended") void ctx.resume();
+        }
+      } catch {
+        // Ignore AudioContext unlock issues
+      }
       setEnableVoiceover(true);
       setIsMuted(false);
       setPlayerMode("studio");
