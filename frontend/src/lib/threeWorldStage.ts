@@ -281,6 +281,7 @@ export class ThreeWorldStage {
   private particles: THREE.Points | null = null;
   private namasteCharacter: THREE.Group | null = null;
   private namasteCharacterLoading = false;
+  private namasteOverlayDataUrl: string | null = null;
   private keyLight: THREE.DirectionalLight | null = null;
   private accentPointLight: THREE.PointLight | null = null;
   private secondaryPointLight: THREE.PointLight | null = null;
@@ -297,6 +298,65 @@ export class ThreeWorldStage {
 
   public hasNamasteCharacter(): boolean {
     return this.namasteCharacter !== null;
+  }
+
+  public getNamasteCharacterOverlay(): string | null {
+    if (this.namasteOverlayDataUrl) return this.namasteOverlayDataUrl;
+    if (!this.namasteCharacter || typeof document === "undefined") return null;
+
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      const model = this.namasteCharacter.children[0]?.clone(true);
+      if (!model) return null;
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      model.position.set(-center.x, -bounds.min.y, 0);
+      model.updateMatrixWorld(true);
+
+      const overlayScene = new THREE.Scene();
+      overlayScene.add(new THREE.AmbientLight(0xffffff, 1.8));
+      const keyLight = new THREE.DirectionalLight(0xfff5df, 2.6);
+      keyLight.position.set(3, 5, 6);
+      overlayScene.add(keyLight);
+      overlayScene.add(model);
+
+      const canvas = document.createElement("canvas");
+      const width = 480;
+      const height = 640;
+      canvas.width = width;
+      canvas.height = height;
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true,
+        powerPreference: "low-power",
+      });
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setClearColor(0x000000, 0);
+
+      const viewHeight = 2.42;
+      const camera = new THREE.OrthographicCamera(
+        -(viewHeight * width / height) / 2,
+        (viewHeight * width / height) / 2,
+        viewHeight / 2,
+        -viewHeight / 2,
+        0.1,
+        40
+      );
+      camera.position.set(0, 1.08, 6);
+      camera.lookAt(0, 1.08, 0);
+      renderer.render(overlayScene, camera);
+      this.namasteOverlayDataUrl = canvas.toDataURL("image/png");
+      return this.namasteOverlayDataUrl;
+    } catch {
+      return null;
+    } finally {
+      renderer?.dispose();
+    }
   }
 
   private loadNamasteCharacter(): void {

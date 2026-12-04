@@ -421,6 +421,7 @@ class AutomatedVideoPipelineRunner:
                     enable_character=req.enable_character,
                     character_avatar=plan.avatar,
                     character_position=req.character_position,
+                    namaste_character_overlay=req.namaste_character_overlay,
                     fps=req.fps,
                     duration_sec=(
                         max(req.duration_sec, 12.0)

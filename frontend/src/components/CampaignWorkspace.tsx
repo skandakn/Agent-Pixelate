@@ -445,6 +445,7 @@ export function CampaignWorkspace() {
         enableCharacter?: boolean;
         characterAvatar?: CharacterAvatarId;
         characterPosition?: CharacterPosition;
+        namasteCharacterOverlay?: string | null;
       }
     ) => {
       if (!campaignId) return;

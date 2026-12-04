@@ -2087,6 +2087,7 @@ export interface VideoCutOptions {
   enableCharacter?: boolean;
   characterAvatar?: CharacterAvatarId;
   characterPosition?: CharacterPosition;
+  namasteCharacterOverlay?: string | null;
 }
 
 export async function requestCustomVideoCut(
@@ -2108,6 +2109,7 @@ export async function requestCustomVideoCut(
       enable_character: options?.enableCharacter ?? true,
       character_avatar: options?.characterAvatar ?? "maya",
       character_position: options?.characterPosition ?? "pip_bottom_right",
+      namaste_character_overlay: options?.namasteCharacterOverlay ?? null,
     }),
   });
 
@@ -2207,6 +2209,7 @@ export async function runAutomatedVideoPipeline(
       enable_character: options?.enableCharacter ?? true,
       character_avatar: options?.characterAvatar ?? "auto",
       character_position: options?.characterPosition ?? "pip_bottom_right",
+      namaste_character_overlay: options?.namasteCharacterOverlay ?? null,
       fps: 15,
       duration_sec: 8.0,
     }),

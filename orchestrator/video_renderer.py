@@ -15,6 +15,7 @@ and harmonic pads) into a web-ready H.264 MP4 (`yuv420p`, `+faststart`).
 
 from __future__ import annotations
 
+import base64
 import io
 import logging
 import math
@@ -136,6 +137,7 @@ class VideoRenderSpec:
     enable_character: bool = True
     character_avatar: str = "maya"
     character_position: str = "pip_bottom_right"
+    namaste_character_overlay: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -2012,6 +2014,7 @@ def _render_frame(
     is_light_ground: bool,
     motes: list[dict[str, float]] | None = None,
     voiceover_beats: list[dict[str, str]] | None = None,
+    namaste_character_overlay: Image.Image | None = None,
 ) -> bytes:
     """Render one frame of the continuous motion-graphics studio world."""
     is_vertical = height > width
@@ -2462,40 +2465,47 @@ def _render_frame(
 
     # 4c. Procedural Character Host Avatar + Articulated IK Stickman Stage Presenter
     if spec.enable_character:
-        stickman_point_target = (
-            (width * 0.50, height * 0.31)
-            if is_vertical
-            else (
-                (width * 0.72, height * 0.48)
-                if t < b3
-                else (width * 0.50, height * 0.52)
+        if namaste_character_overlay is not None:
+            host_height = namaste_character_overlay.height
+            host_x = int(width * (0.035 if not is_vertical else 0.08))
+            ground_y = int(height * (0.86 if not is_vertical else 0.76))
+            img.paste(namaste_character_overlay, (host_x, ground_y - host_height), namaste_character_overlay)
+            overlay = ImageDraw.Draw(img, "RGBA")
+        else:
+            stickman_point_target = (
+                (width * 0.50, height * 0.31)
+                if is_vertical
+                else (
+                    (width * 0.72, height * 0.48)
+                    if t < b3
+                    else (width * 0.50, height * 0.52)
+                )
             )
-        )
-        _draw_stickman_stage_presenter(
-            overlay,
-            t=t,
-            duration=duration,
-            width=width,
-            height=height,
-            avatar=spec.character_avatar,
-            accent_rgb=accent_rgb,
-            primary_rgb=primary_rgb,
-            is_light_ground=is_light_ground,
-            is_vertical=is_vertical,
-            point_target=stickman_point_target,
-        )
-        _draw_character_host_overlay(
-            overlay,
-            t=t,
-            duration=duration,
-            width=width,
-            height=height,
-            pad=pad,
-            avatar=spec.character_avatar,
-            fonts=fonts,
-            accent_rgb=accent_rgb,
-            is_vertical=is_vertical,
-        )
+            _draw_stickman_stage_presenter(
+                overlay,
+                t=t,
+                duration=duration,
+                width=width,
+                height=height,
+                avatar=spec.character_avatar,
+                accent_rgb=accent_rgb,
+                primary_rgb=primary_rgb,
+                is_light_ground=is_light_ground,
+                is_vertical=is_vertical,
+                point_target=stickman_point_target,
+            )
+            _draw_character_host_overlay(
+                overlay,
+                t=t,
+                duration=duration,
+                width=width,
+                height=height,
+                pad=pad,
+                avatar=spec.character_avatar,
+                fonts=fonts,
+                accent_rgb=accent_rgb,
+                is_vertical=is_vertical,
+            )
 
     # 5. Bottom Progress Timeline Bar + Beat Notch Markers
     bar_y = height - pad - 14
@@ -2530,9 +2540,32 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg binary not found on PATH; cannot encode MP4 video.")
 
-    # 720x405 / 405x720 at 18fps reduces render work by about 21% versus the former profile.
+    # 640x360 / 360x640 at 15fps keeps preview quality while reducing encode work.
     width, height = (360, 640) if spec.aspect_ratio == "9:16" else (640, 360)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
+    namaste_overlay: Image.Image | None = None
+    if spec.namaste_character_overlay:
+        try:
+            encoded = spec.namaste_character_overlay
+            if encoded.startswith("data:"):
+                encoded = encoded.split(",", 1)[1]
+            image_bytes = base64.b64decode(encoded, validate=True)
+            if len(image_bytes) <= 2_000_000:
+                with Image.open(io.BytesIO(image_bytes)) as overlay_image:
+                    image = overlay_image.convert("RGBA")
+                    alpha_bounds = image.getchannel("A").getbbox()
+                    if alpha_bounds:
+                        namaste_overlay = image.crop(alpha_bounds)
+        except (ValueError, OSError):
+            namaste_overlay = None
+    if namaste_overlay is not None:
+        overlay_height = int(height * (0.46 if height > width else 0.84))
+        overlay_width = max(
+            1, int(overlay_height * namaste_overlay.width / namaste_overlay.height)
+        )
+        namaste_overlay = namaste_overlay.resize(
+            (overlay_width, overlay_height), Image.Resampling.LANCZOS
+        )
 
     palette = spec.palette if len(spec.palette) >= 3 else ["#09090B", "#8B5CF6", "#06B6D4", "#F8FAFC"]
     is_light_ground = spec.shot_style in ("vox_collage", "ink_press")
@@ -2794,6 +2827,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 is_light_ground=is_light_ground,
                 motes=cinematic_motes,
                 voiceover_beats=vo_beats,
+                namaste_character_overlay=namaste_overlay,
             )
 
         try:

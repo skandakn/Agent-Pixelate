@@ -599,5 +599,6 @@ export interface VideoPipelineOptions {
   enableCharacter?: boolean;
   characterAvatar?: CharacterAvatarId | "auto";
   characterPosition?: CharacterPosition;
+  namasteCharacterOverlay?: string | null;
 }
 
