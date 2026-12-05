@@ -65,6 +65,25 @@ describe("VideoStudioPlayer", () => {
     expect(document.querySelector("canvas")).toBeInTheDocument();
   });
 
+  it("keeps the generated default narration short enough for a fast social video render", () => {
+    const preset = DEMO_PRESETS[0];
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_short_narration"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        renderError={null}
+        onRenderCustomCut={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Edit Script/i }));
+    const script = screen.getByPlaceholderText("Enter narration script...") as HTMLTextAreaElement;
+    expect(script.value.split(/\s+/).length).toBeLessThanOrEqual(20);
+  });
+
   it("keeps the Namaste showcase out of video frames and preserves the stickman presenter", async () => {
     const preset = DEMO_PRESETS[0];
     const renderSpy = vi.spyOn(ThreeWorldStage.prototype, "renderAndComposite");

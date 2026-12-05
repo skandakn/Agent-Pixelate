@@ -13,11 +13,14 @@ from orchestrator.video_renderer import (
     synthesize_foley_sfx_wav,
     synthesize_voiceover_audio_bytes,
     _stream_edge_tts_bytes,
+    _make_film_grain_tiles,
+    _make_vignette_overlay,
     _draw_character_host_overlay,
     _draw_stickman_stage_presenter,
     _draw_youtube_ad_chrome_overlay,
     _load_font,
     _render_worker_count,
+    _video_render_dimensions,
     _wrap_text,
     solve_two_bone_ik,
 )
@@ -51,6 +54,21 @@ def test_video_render_spec_defaults_and_character_fields():
 def test_video_exports_use_platform_ready_720p_dimensions():
     assert video_output_dimensions("16:9") == (1280, 720)
     assert video_output_dimensions("9:16") == (720, 1280)
+
+
+def test_fast_render_raster_scales_but_keeps_720p_export(monkeypatch):
+    monkeypatch.setenv("VIDEO_RENDER_SCALE", "0.75")
+    assert _video_render_dimensions("16:9") == (960, 540)
+    assert _video_render_dimensions("9:16") == (540, 960)
+    assert video_output_dimensions("16:9") == (1280, 720)
+
+    monkeypatch.setenv("VIDEO_RENDER_SCALE", "1")
+    assert _video_render_dimensions("16:9") == (1280, 720)
+
+
+def test_fast_overlay_precomputation_returns_full_frame_tiles():
+    assert [tile.size for tile in _make_film_grain_tiles(320, 180, count=2)] == [(320, 180)] * 2
+    assert _make_vignette_overlay(320, 180).size == (320, 180)
 
 
 def test_renderer_worker_count_respects_small_container_limit():
@@ -88,6 +106,7 @@ def test_build_voiceover_script_and_beats():
     script = build_voiceover_script(spec)
     assert "Introducing AuraSound Pro" in script
     assert "Pre-Order today" in script
+    assert len(script.split()) <= 20
 
     beats = build_voiceover_beats(spec)
     assert len(beats) == 4

@@ -202,7 +202,7 @@ sequenceDiagram
 
 ### 4. Automated 5-Stage Video Pipeline & 3D Stickman Studio
 - **1-Click Multi-Format Batch Engine (`/api/campaigns/{id}/video-pipeline`):** Produces **YouTube + Shorts Duo (`16:9` + `9:16`)**, **A/B 3-Cut Suite**, or single masters in parallel from a single brief.
-- **720p HD MP4 Exports:** Landscape cuts render at 1280×720 and Shorts at 720×1280, with 24fps motion and CRF 18 H.264 encoding.
+- **Fast 720p HD MP4 Exports:** Landscape cuts export at 1280×720 and Shorts at 720×1280, with 24fps motion and CRF 18 H.264 encoding. Frames use a 75% working raster by default to reduce render time; set `VIDEO_RENDER_SCALE=1` for native-raster rendering.
 - **Three.js 3D World + 2-Bone IK Stickman Presenter:** Continuous GPU stage + articulated Stickman host (`maya`, `leo`, `aria`, `pixel`) synchronized to Web Audio lip-sync visemes and local `.webm` capture.
 - **Single-Pass Local Audio + QA:** Warms the bundled female Piper voice, soundtrack, and Foley once per batch; it falls back to local OS speech without waiting on a network TTS request. MP4 container and stream checks run locally with FFprobe.
 

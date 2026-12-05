@@ -150,6 +150,22 @@ def video_output_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
     return (720, 1280) if aspect_ratio == "9:16" else (1280, 720)
 
 
+def _video_render_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
+    """Choose a smaller working raster while preserving the exported 720p dimensions."""
+    output_width, output_height = video_output_dimensions(aspect_ratio)
+    try:
+        scale = float(os.environ.get("VIDEO_RENDER_SCALE", "0.75"))
+    except (TypeError, ValueError):
+        scale = 0.75
+    scale = max(0.5, min(1.0, scale))
+
+    def even_scaled(value: int) -> int:
+        # H.264 4:2:0 requires even dimensions; retain at least a 2px raster.
+        return max(2, int(value * scale) // 2 * 2)
+
+    return even_scaled(output_width), even_scaled(output_height)
+
+
 def _render_worker_count() -> int:
     """Respect container CPU quotas and avoid overcommitting Render instances."""
     cpu_count = os.cpu_count() or 1
@@ -269,23 +285,38 @@ def build_voiceover_script(spec: VideoRenderSpec) -> str:
     if len(aud) > 48:
         aud = " ".join(aud.split()[:6])
 
-    tagline = spec.tagline.strip().rstrip(".!?")
-    if len(tagline) > 52:
-        tagline = " ".join(tagline.split()[:7])
-
     cta = spec.cta_label.strip().rstrip(".!?")
 
     b1 = f"{hook}." if brand.lower() in hook.lower() else f"Introducing {brand}. {hook}."
     b2 = f"{short_desc}." if short_desc else ""
     b3 = f"Built for {aud}." if aud else ""
 
-    # Avoid repeating the description when tagline is derived from the same lead sentence
-    desc_words = {w.strip(".,!?:;").lower() for w in short_desc.split() if len(w) > 3}
-    tag_words = {w.strip(".,!?:;").lower() for w in tagline.split() if len(w) > 3}
-    overlap = len(desc_words & tag_words) / max(1, len(tag_words))
-    b4 = f"{cta} today." if (not tagline or overlap >= 0.45) else f"{tagline}. {cta} today."
+    # Narration used to include the full hook, a long product description, the
+    # audience, and a tagline even for an 8-second cut. Piper had to synthesize
+    # speech that FFmpeg would later truncate. Keep generated copy concise and
+    # reserve the close so the CTA always survives; custom scripts remain intact.
+    target_words = max(14, min(28, round(spec.duration_sec * 2.5)))
+    closing_words = cta.split()[:5]
+    if cta:
+        closing_words.append("today")
+    closing = " ".join(closing_words).rstrip(".!?,")
+    if closing:
+        closing += "."
 
-    return " ".join(part for part in (b1, b2, b3, b4) if part)
+    remaining = max(4, target_words - len(closing_words))
+    body: list[str] = []
+    for part in (b1, b2, b3):
+        if remaining <= 0:
+            break
+        words_in_part = part.split()
+        if len(words_in_part) <= remaining:
+            body.append(part)
+            remaining -= len(words_in_part)
+            continue
+        body.append(" ".join(words_in_part[:remaining]).rstrip(".!?,") + ".")
+        remaining = 0
+
+    return " ".join(part for part in (*body, closing) if part)
 
 
 def build_voiceover_beats(spec: VideoRenderSpec) -> list[dict[str, str]]:
@@ -1474,6 +1505,16 @@ def _make_vignette_overlay(width: int, height: int, strength: int = 125) -> Imag
     small_w, small_h = 160, 90 if width >= height else 160
     if height > width:
         small_w, small_h = 90, 160
+    if _np is not None:
+        y, x = _np.ogrid[:small_h, :small_w]
+        cx, cy = small_w / 2.0, small_h / 2.0
+        max_d = math.hypot(cx, cy)
+        distance = _np.sqrt((x - cx) ** 2 + (y - cy) ** 2) / max_d
+        alpha = strength * _np.maximum(0.0, (distance - 0.45) / 0.55) ** 2
+        rgba = _np.zeros((small_h, small_w, 4), dtype=_np.uint8)
+        rgba[:, :, 3] = _np.clip(alpha, 0, 255).astype(_np.uint8)
+        return Image.fromarray(rgba).resize((width, height), Image.Resampling.BILINEAR)
+
     vig = Image.new("RGBA", (small_w, small_h), (0, 0, 0, 0))
     px = vig.load()
     cx, cy = small_w / 2.0, small_h / 2.0
@@ -1490,6 +1531,18 @@ def _make_film_grain_tiles(width: int, height: int, count: int = 3) -> list[Imag
     """Generate lightweight precomputed film-grain overlays cycled per frame."""
     tiles: list[Image.Image] = []
     gw, gh = width // 3, height // 3
+    if _np is not None:
+        rng = _np.random.default_rng(1337)
+        for _ in range(count):
+            visible = rng.random((gh, gw)) < 0.14
+            value = _np.where(rng.random((gh, gw)) > 0.5, 255, 0).astype(_np.uint8)
+            rgba = _np.zeros((gh, gw, 4), dtype=_np.uint8)
+            rgba[:, :, :3] = value[:, :, None]
+            rgba[:, :, 3] = _np.where(visible, 14, 0).astype(_np.uint8)
+            tile = Image.fromarray(rgba)
+            tiles.append(tile.resize((width, height), Image.Resampling.NEAREST))
+        return tiles
+
     rng = random.Random(1337)
     for _ in range(count):
         tile = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
@@ -2808,8 +2861,11 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg binary not found on PATH; cannot encode MP4 video.")
 
-    # Render at platform-ready 720p while keeping the single-pass encoder fast.
-    width, height = video_output_dimensions(spec.aspect_ratio)
+    # Draw at a 75% working raster by default, then upscale during the fast encode.
+    # This preserves 720p delivery and 24fps timing while reducing Pillow's per-frame
+    # pixel work by about 44%; VIDEO_RENDER_SCALE=1 restores native rendering.
+    output_width, output_height = video_output_dimensions(spec.aspect_ratio)
+    width, height = _video_render_dimensions(spec.aspect_ratio)
     design_scale = height / (480 if height > width else 270)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
     workers = _render_worker_count()
@@ -2991,6 +3047,8 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 str(wav_path),
                 "-i",
                 str(vo_wav_path),
+                "-vf",
+                f"scale={output_width}:{output_height}:flags=bicubic",
                 "-filter_complex",
                 "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
                 "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
@@ -3041,6 +3099,8 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-",
                 "-i",
                 str(wav_path),
+                "-vf",
+                f"scale={output_width}:{output_height}:flags=bicubic",
                 "-c:v",
                 "libx264",
                 "-preset",

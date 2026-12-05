@@ -303,7 +303,6 @@ export function VideoStudioPlayer({
       .map((s) => s.trim())
       .filter(Boolean);
     const lead = sentences[0] || `${brand} redefines the everyday`;
-    const detail = sentences[1] ? `${sentences[1]}. ` : "";
     const audienceSegments = brief.targetAudience
       .split(",")
       .map((s) => s.trim())
@@ -313,8 +312,24 @@ export function VideoStudioPlayer({
     const fallbackCta = brief.brandTone.toLowerCase().includes("lux")
       ? "discover the collection"
       : "explore today";
-    const cta = cleanCta ? cleanCta.toLowerCase() : fallbackCta;
-    return `Introducing ${brand}. ${lead}. ${detail}Built for ${aud}. Experience ${brand} — ${cta}.`;
+    const ctaWords = (cleanCta ? cleanCta.toLowerCase() : fallbackCta)
+      .split(/\s+/)
+      .slice(0, 5);
+    const ctaLine = `${ctaWords.join(" ")}.`;
+    let remainingWords = Math.max(4, 20 - ctaWords.length);
+    const narration: string[] = [];
+    for (const sentence of [`Introducing ${brand}.`, lead, `Built for ${aud}.`]) {
+      if (remainingWords <= 0) break;
+      const words = sentence.split(/\s+/);
+      if (words.length <= remainingWords) {
+        narration.push(sentence);
+        remainingWords -= words.length;
+      } else {
+        narration.push(`${words.slice(0, remainingWords).join(" ").replace(/[.!?]+$/, "")}.`);
+        remainingWords = 0;
+      }
+    }
+    return [...narration, ctaLine].join(" ");
   }, [brief, posterMeta.ctaText]);
 
   const [voiceoverScript, setVoiceoverScript] = useState("");
