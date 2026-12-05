@@ -1409,18 +1409,6 @@ export function CampaignWorkspace() {
                   })}
                 </div>
               </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-black/[0.06] bg-neutral-50/50 p-2.5">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-neutral-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(modalBrief.requireHandoffApproval)}
-                    onChange={(e) => setModalBrief({ ...modalBrief, requireHandoffApproval: e.target.checked })}
-                    className="h-3.5 w-3.5 rounded border-neutral-300 text-neutral-900 focus:ring-0"
-                  />
-                  <span>Require Approval Gate (pause before copy handoff)</span>
-                </label>
-              </div>
             </div>
 
             {/* Modal actions */}
