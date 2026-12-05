@@ -340,3 +340,49 @@ def test_rgb_baked_frame_render_matches_dimensions_without_finishing_tile():
     )
     assert len(raw) == w * h * 3
 
+
+def test_short_voiceover_does_not_truncate_full_video_duration(tmp_path: Path):
+    import shutil
+    import subprocess
+    from orchestrator.video_renderer import render_campaign_video_mp4
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("ffmpeg/ffprobe unavailable")
+
+    spec = VideoRenderSpec(
+        brand_name="Aether",
+        tagline="Sound",
+        hook="Hi Aether.",
+        description="Compact audio.",
+        target_audience="Creators",
+        brand_tone="Bold",
+        cta_label="Buy",
+        platforms=["Instagram"],
+        palette=["#09090B", "#8B5CF6", "#06B6D4"],
+        shot_style="cyberpunk_neon",
+        duration_sec=8.0,
+        fps=12,
+        enable_voiceover=True,
+        voiceover_script="Hi Aether.",
+        voice="maya",
+    )
+    out = tmp_path / "full_duration.mp4"
+    render_campaign_video_mp4(spec, out)
+    dur = float(
+        subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(out),
+            ]
+        )
+        .decode()
+        .strip()
+    )
+    assert dur >= 7.8
+

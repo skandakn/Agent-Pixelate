@@ -38,7 +38,7 @@ services:
       - key: VIDEO_PIPELINE_DEFAULT_FPS
         value: "12"
       - key: VIDEO_PIPELINE_DEFAULT_DURATION_SEC
-        value: "5.0"
+        value: "8.0"
       - key: VIDEO_RENDER_SCALE
         value: "0.5"
       - key: CORS_ORIGINS

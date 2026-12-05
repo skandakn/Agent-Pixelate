@@ -2629,7 +2629,7 @@ class CampaignCoordinator:
             if campaign is None:
                 return
             fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "15"))
-            duration_default = float(os.environ.get("VIDEO_PIPELINE_DEFAULT_DURATION_SEC", "5.0"))
+            duration_default = float(os.environ.get("VIDEO_PIPELINE_DEFAULT_DURATION_SEC", "8.0"))
             duration_default = max(4.0, min(12.0, duration_default))
             valid_preset = (
                 preset

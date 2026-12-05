@@ -332,6 +332,13 @@ def build_voiceover_script(spec: VideoRenderSpec) -> str:
         body.append(" ".join(words_in_part[:remaining]).rstrip(".!?,") + ".")
         remaining = 0
 
+    stop_tail = {"a", "an", "the", "with", "by", "for", "to", "of", "in", "on", "and", "or", "from", "at", "is", "are"}
+    if body:
+        last_words = body[-1].rstrip(".!?").split()
+        while len(last_words) > 2 and last_words[-1].lower() in stop_tail:
+            last_words.pop()
+        body[-1] = " ".join(last_words).rstrip(".!?,") + "."
+
     return " ".join(part for part in (*body, closing) if part)
 
 
@@ -1469,8 +1476,19 @@ def _synthesize_voiceover_wav(
     is_male = resolve_voice_prosody(voice, brand_tone)[3]
     # Fast self-hosted neural female voice: Piper VITS ONNX writes valid PCM WAV directly;
     # ffmpeg normalizes its sample rate in the final mux pass without spawning an extra converter.
-    piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=1.0)
+    piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=1.12)
     if piper_wav and len(piper_wav) > 1000:
+        try:
+            with wave.open(io.BytesIO(piper_wav), "rb") as wf:
+                vo_dur = wf.getnframes() / float(max(1, wf.getframerate()))
+            max_vo_dur = max(2.5, duration_sec - 0.5)
+            if vo_dur > max_vo_dur:
+                fit_speed = min(1.34, 1.12 * (vo_dur / max_vo_dur))
+                fitted_wav = _synthesize_piper_wav_bytes(clean_script, speed=fit_speed)
+                if fitted_wav and len(fitted_wav) > 1000:
+                    piper_wav = fitted_wav
+        except Exception:
+            pass
         output_wav_path.write_bytes(piper_wav)
         _VOICEOVER_CACHE[cache_key] = piper_wav
         return True
@@ -3290,11 +3308,11 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         if has_voiceover and vo_wav_path.exists() and vo_wav_path.stat().st_size > 1000:
             audio_filter = (
                 "[1:a]aformat=sample_fmts=fltp:sample_rates=22050:channel_layouts=stereo,volume=0.14[bg];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=22050:channel_layouts=stereo,volume=1.18[vo];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=22050:channel_layouts=stereo,volume=1.18,apad[vo];"
                 "[bg][vo]amix=inputs=2:duration=first:normalize=0[a]"
                 if low_mem
                 else "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,apad,asplit=2[vo_key][vo_mix];"
                 "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
                 "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,volume=1.25,alimiter=limit=0.94[a]"
             )
