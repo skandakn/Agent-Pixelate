@@ -208,6 +208,26 @@ describe("VideoStudioPlayer", () => {
     );
   });
 
+  it("disables manual rendering while the automated video pipeline is active", () => {
+    const preset = DEMO_PRESETS[0];
+    render(
+      <VideoStudioPlayer
+        campaignId="camp_pipeline_busy"
+        brief={preset.brief}
+        videos={[]}
+        isLiveBackend={true}
+        isRenderingCut={false}
+        isRunningVideoPipeline={true}
+        renderError={null}
+        onRenderCustomCut={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByRole("button", { name: /Render Video \(16:9 MP4\)/i })
+    ).toBeDisabled();
+  });
+
   it("renders Automated 5-Stage Video Pipeline UI, selects preset, and invokes onRunVideoPipeline", () => {
     const preset = DEMO_PRESETS[0];
     const onRunVideoPipeline = vi.fn();

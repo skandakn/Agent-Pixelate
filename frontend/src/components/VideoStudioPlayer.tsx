@@ -1096,7 +1096,8 @@ export function VideoStudioPlayer({
           {isLiveBackend && campaignId ? (
             <button
               type="button"
-              disabled={isRenderingCut}
+              disabled={isRenderingCut || isRunningVideoPipeline}
+              title={isRunningVideoPipeline ? "The active video pipeline is already rendering this campaign." : undefined}
               onClick={() =>
                 onRenderCustomCut(aspectRatio, shotStyle, {
                   enableVoiceover,
@@ -1193,7 +1194,7 @@ export function VideoStudioPlayer({
               <button
                 type="button"
                 data-testid="run-video-pipeline-btn"
-                disabled={isRunningVideoPipeline}
+                disabled={isRunningVideoPipeline || isRenderingCut}
                 onClick={handleTriggerPipeline}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#047857] disabled:opacity-50"
               >

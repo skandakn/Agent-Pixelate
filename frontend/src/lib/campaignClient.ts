@@ -915,6 +915,15 @@ export function launchCampaignSession(
     lastHydrateAt = now;
     try {
       const res = await fetch(`${activeApiBase}/api/campaigns/${campaignId}`);
+      if (res.status === 404) {
+        stopPolling();
+        completed = true;
+        activeSocket?.close();
+        callbacks.onError(
+          "This campaign is no longer available on the server. Start a new campaign to continue."
+        );
+        return;
+      }
       if (!res.ok) return;
       const detail = (await res.json()) as BackendCampaignResponse;
       const adapted = adaptBackendCampaignToAssets(detail, brief, activeApiBase);
@@ -976,7 +985,7 @@ export function launchCampaignSession(
           stopPolling();
           pollInterval = setInterval(() => {
             void hydrateFromBackend(campaignId, false);
-          }, 3000);
+          }, 8000);
         }
       } else if (detail.status === "failed") {
         stopPolling();
@@ -1105,7 +1114,7 @@ export function launchCampaignSession(
       // Polite background poll (prevents Render edge HTTP 429 bursts when WS buffers)
       pollInterval = setInterval(() => {
         void hydrateFromBackend(campaignId, true);
-      }, 2200);
+      }, 5000);
 
       const wsTarget = data.ws_url?.startsWith("ws")
         ? data.ws_url
@@ -2130,6 +2139,45 @@ export interface VideoCutOptions {
   characterPosition?: CharacterPosition;
 }
 
+async function videoRequestErrorMessage(
+  response: Response,
+  operation: "render" | "pipeline"
+): Promise<string> {
+  const body = await response.text().catch(() => "");
+  const contentType = response.headers?.get?.("content-type")?.toLowerCase() ?? "";
+  const isHtml =
+    contentType.includes("text/html") ||
+    /<!doctype\s+html|<html\b|challenge-platform|challenges\.cloudflare\.com/i.test(body);
+  const label = operation === "render" ? "Video render" : "Automated video pipeline";
+
+  if (response.status === 429) {
+    return `${label} was temporarily rate-limited by the hosting edge (HTTP 429). Wait 30–60 seconds before retrying; the challenge page was discarded.`;
+  }
+  if (isHtml) {
+    return `${label} failed (HTTP ${response.status}). The service returned a web challenge page instead of API data. Try again later.`;
+  }
+
+  let detail = body.trim();
+  if (detail) {
+    try {
+      const parsed = JSON.parse(detail) as Record<string, unknown>;
+      const nestedError = parsed.error;
+      detail = String(
+        parsed.detail ??
+          parsed.message ??
+          (nestedError && typeof nestedError === "object"
+            ? (nestedError as Record<string, unknown>).message
+            : nestedError) ??
+          detail
+      );
+    } catch {
+      // Keep a short plain-text API error when the body is not JSON.
+    }
+  }
+  const summary = detail.slice(0, 400);
+  return `${label} failed (HTTP ${response.status})${summary ? `: ${summary}` : "."}`;
+}
+
 export async function requestCustomVideoCut(
   campaignId: string,
   aspectRatio: VideoAspectRatio,
@@ -2153,8 +2201,7 @@ export async function requestCustomVideoCut(
   });
 
   if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(`Video render failed (HTTP ${res.status}): ${detail}`);
+    throw new Error(await videoRequestErrorMessage(res, "render"));
   }
 
   const asset = (await res.json()) as BackendVisualAsset;
@@ -2254,8 +2301,7 @@ export async function runAutomatedVideoPipeline(
   });
 
   if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(`Automated video pipeline failed (HTTP ${res.status}): ${detail}`);
+    throw new Error(await videoRequestErrorMessage(res, "pipeline"));
   }
 
   const raw = (await res.json()) as RawRecord;

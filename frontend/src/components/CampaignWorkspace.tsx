@@ -183,6 +183,7 @@ export function CampaignWorkspace() {
   const [extraVideos, setExtraVideos] = useState<CampaignVideoAsset[]>([]);
   const [isRenderingCut, setIsRenderingCut] = useState(false);
   const [videoRenderError, setVideoRenderError] = useState<string | null>(null);
+  const videoJobInFlightRef = useRef(false);
   const onboardingAppliedRef = useRef(false);
 
   useEffect(() => {
@@ -446,7 +447,13 @@ export function CampaignWorkspace() {
         characterPosition?: CharacterPosition;
       }
     ) => {
-      if (!campaignId) return;
+      if (
+        !campaignId ||
+        videoJobInFlightRef.current ||
+        isRunningVideoPipeline ||
+        videoPipelineRun?.status === "running"
+      ) return;
+      videoJobInFlightRef.current = true;
       setIsRenderingCut(true);
       setVideoRenderError(null);
       try {
@@ -462,14 +469,21 @@ export function CampaignWorkspace() {
           err instanceof Error ? err.message : "Failed to render MP4 cut."
         );
       } finally {
+        videoJobInFlightRef.current = false;
         setIsRenderingCut(false);
       }
     },
-    [campaignId]
+    [campaignId, isRunningVideoPipeline, videoPipelineRun?.status]
   );
 
   const handleRunVideoPipeline = useCallback(
     async (options?: VideoPipelineOptions) => {
+      if (
+        videoJobInFlightRef.current ||
+        isRenderingCut ||
+        videoPipelineRun?.status === "running"
+      ) return;
+      videoJobInFlightRef.current = true;
       const targetCid = campaignId || `camp_vpipe_${Date.now().toString(36)}`;
       setIsRunningVideoPipeline(true);
       setVideoRenderError(null);
@@ -500,12 +514,15 @@ export function CampaignWorkspace() {
           err instanceof Error ? err.message : "Automated video pipeline failed."
         );
       } finally {
+        videoJobInFlightRef.current = false;
         setIsRunningVideoPipeline(false);
       }
     },
     [
       campaignId,
       isLiveBackend,
+      isRenderingCut,
+      videoPipelineRun?.status,
       brief,
       setIsRunningVideoPipeline,
       setVideoPipelineRun,

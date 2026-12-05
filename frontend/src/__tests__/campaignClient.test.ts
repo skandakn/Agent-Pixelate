@@ -9,6 +9,7 @@ import {
   launchCampaignSession,
   publishCompletedCampaign,
   pingOrchestratorHealth,
+  requestCustomVideoCut,
   runAutomatedVideoPipeline,
 } from "@/lib/campaignClient";
 
@@ -305,6 +306,71 @@ describe("campaignClient & Asset Builders", () => {
     expect(run.selectedShotStyle).toBe("cyberpunk_neon");
     expect(run.qaScore).toBe(100);
     expect(run.cuts[0].video.videoUrl).toContain("/api/campaigns/camp_live_9/assets/vid.mp4");
+  });
+
+  it("turns Cloudflare 429 challenge HTML into a short video render error", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example.test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          "<!doctype html><html><head><title>Just a moment</title></head><body>challenges.cloudflare.com</body></html>",
+          { status: 429, headers: { "content-type": "text/html" } }
+        )
+      )
+    );
+
+    const error = await requestCustomVideoCut(
+      "camp_limited",
+      "16:9",
+      "obsidian_cinema"
+    ).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain(
+      "temporarily rate-limited by the hosting edge (HTTP 429)"
+    );
+    expect((error as Error).message).not.toContain("<!doctype html");
+  });
+
+  it("stops campaign polling after the server reports a missing campaign", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example.test");
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ campaign_id: "camp_missing_after_restart" }), {
+          status: 202,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Not Found" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    vi.stubGlobal("fetch", mockFetch);
+    const errors: string[] = [];
+    const controller = launchCampaignSession(DEMO_PRESETS[0].brief, false, {
+      onCampaignId: () => {},
+      onModeResolved: () => {},
+      onEvent: () => {},
+      onPartialAssets: () => {},
+      onComplete: () => {},
+      onError: (message) => errors.push(message),
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(errors).toEqual([
+      "This campaign is no longer available on the server. Start a new campaign to continue.",
+    ]);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    controller.cancel();
+    vi.useRealTimers();
   });
 
   it("auto-populates 5-stage Stickman video pipeline in Mock Studio mode upon campaign completion", async () => {
