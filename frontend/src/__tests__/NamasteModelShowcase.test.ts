@@ -218,6 +218,31 @@ describe("shouldShowNamasteShowcase", () => {
         videoRenderError: "Render failed",
       }),
     ).toBe(false);
+    // Even if campaign status lags behind at running/awaiting_approval, completed video rendering hides the showcase
+    expect(
+      shouldShowNamasteShowcase({
+        status: "running",
+        videos: [
+          {
+            id: "v1",
+            title: "Cut 1",
+            videoUrl: "https://example.com/v1.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "cut",
+          },
+        ],
+        videoPipelineRun: { status: "completed" } as never,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "awaiting_approval",
+        videos: [],
+        videoPipelineRun: { status: "completed" } as never,
+      }),
+    ).toBe(false);
   });
 });
 

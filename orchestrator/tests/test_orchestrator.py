@@ -518,3 +518,22 @@ def test_category_classifier_avoids_substring_collisions_and_gemini_image_contra
     assert mime == "image/png"
     assert raw_bytes.startswith(b"\x89PNG")
     assert any(":generateContent" in u and "gemini-2.5-flash-image" in u for u in recorded_urls)
+
+
+def test_frontend_html_and_sw_disable_browser_caching(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+    (tmp_path / "sw.js").write_text("const CACHE_NAME='v2';", encoding="utf-8")
+    monkeypatch.setenv("FRONTEND_DIST_DIR", str(tmp_path))
+
+    app = create_app()
+    with TestClient(app) as client:
+        root_resp = client.get("/")
+        assert root_resp.status_code == 200
+        assert root_resp.headers.get("cache-control") == "no-cache, must-revalidate"
+
+        sw_resp = client.get("/sw.js")
+        assert sw_resp.status_code == 200
+        assert sw_resp.headers.get("cache-control") == "no-cache, must-revalidate"

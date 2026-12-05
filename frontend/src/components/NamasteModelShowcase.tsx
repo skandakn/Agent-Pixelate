@@ -84,24 +84,24 @@ export function shouldShowNamasteShowcase({
     return false;
   }
 
-  if (status === "running" || status === "awaiting_approval") {
-    return true;
-  }
-
+  // Keep visible while an explicit pipeline batch or custom cut render is actively running.
   if (isRunningVideoPipeline || isRenderingCut || videoPipelineRun?.status === "running") {
     return true;
   }
 
+  // Hide immediately once the video pipeline completes/fails, an error occurs, or any MP4 finishes rendering,
+  // even if campaign status has not yet transitioned away from running or awaiting_approval.
+  const hasRenderedVideo = videos.some((video) => Boolean(video.videoUrl));
   if (
     videoPipelineRun?.status === "completed" ||
     videoPipelineRun?.status === "failed" ||
-    Boolean(videoRenderError)
+    Boolean(videoRenderError) ||
+    hasRenderedVideo
   ) {
     return false;
   }
 
-  const hasRenderedVideo = videos.some((video) => Boolean(video.videoUrl));
-  return !hasRenderedVideo;
+  return true;
 }
 
 export function removeEmbeddedLightsAndCameras(model: THREE.Group): void {

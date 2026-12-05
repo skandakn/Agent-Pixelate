@@ -1053,9 +1053,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 name="frontend_next_assets",
             )
 
+        no_cache_headers = {"Cache-Control": "no-cache, must-revalidate"}
+
         @app.get("/", include_in_schema=False)
         async def serve_frontend_root() -> FileResponse:
-            return FileResponse(frontend_dist / "index.html")
+            return FileResponse(frontend_dist / "index.html", headers=no_cache_headers)
 
         @app.get("/{full_path:path}", include_in_schema=False)
         async def serve_frontend_static(full_path: str) -> FileResponse:
@@ -1069,15 +1071,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found") from exc
 
             if candidate.is_file():
+                if candidate.suffix == ".html" or candidate.name == "sw.js":
+                    return FileResponse(candidate, headers=no_cache_headers)
                 return FileResponse(candidate)
             if (candidate / "index.html").is_file():
-                return FileResponse(candidate / "index.html")
+                return FileResponse(candidate / "index.html", headers=no_cache_headers)
             # Next.js static export emits flat `<route>.html` files (e.g. `onboarding.html`),
             # so a request for `/onboarding` must resolve to `onboarding.html`.
             flat_html = (frontend_dist / f"{full_path}.html").resolve()
             if flat_html.is_file():
-                return FileResponse(flat_html)
-            return FileResponse(frontend_dist / "index.html")
+                return FileResponse(flat_html, headers=no_cache_headers)
+            return FileResponse(frontend_dist / "index.html", headers=no_cache_headers)
     else:
         @app.get("/", tags=["system"])
         async def root_status() -> dict[str, Any]:

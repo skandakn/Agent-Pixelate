@@ -1,4 +1,4 @@
-const CACHE_NAME = "agent-pixelate-v1";
+const CACHE_NAME = "agent-pixelate-v2";
 const SHELL_ASSETS = ["/", "/manifest.webmanifest", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
@@ -30,8 +30,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  const networkFetch =
+    request.mode === "navigate" || url.pathname === "/"
+      ? fetch(request, { cache: "no-store" })
+      : fetch(request);
+
   event.respondWith(
-    fetch(request)
+    networkFetch
       .then((response) => {
         if (response.ok && (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/"))) {
           const clone = response.clone();
