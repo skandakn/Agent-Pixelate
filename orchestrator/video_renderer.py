@@ -167,8 +167,16 @@ def _video_render_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
 
 
 def _render_worker_count() -> int:
-    """Respect container CPU quotas and avoid overcommitting Render instances."""
+    """Respect container CPU/memory quotas and avoid OOM crashes on 512MB Render containers."""
+    if os.environ.get("ENVIRONMENT", "").strip().lower() == "production":
+        return 1
     cpu_count = os.cpu_count() or 1
+    try:
+        mem_max = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        if mem_max != "max" and int(mem_max) <= 1024 * 1024 * 1024:
+            return 1
+    except (OSError, ValueError):
+        pass
     try:
         quota_text, period_text = Path("/sys/fs/cgroup/cpu.max").read_text().split()
         if quota_text != "max":
@@ -771,6 +779,8 @@ def _synthesize_soundtrack_wav(
         wav_file_bytes = bio.getvalue()
 
     _SOUNDTRACK_CACHE[cache_key] = wav_file_bytes
+    if len(_SOUNDTRACK_CACHE) > 4:
+        _SOUNDTRACK_CACHE.pop(next(iter(_SOUNDTRACK_CACHE)))
     wav_path.write_bytes(wav_file_bytes)
 
 
@@ -838,6 +848,8 @@ def _cache_voiceover_and_return(
     if path.exists() and path.stat().st_size > 1000:
         try:
             _VOICEOVER_CACHE[cache_key] = path.read_bytes()
+            if len(_VOICEOVER_CACHE) > 4:
+                _VOICEOVER_CACHE.pop(next(iter(_VOICEOVER_CACHE)))
         except Exception:
             pass
         return True
@@ -1338,7 +1350,7 @@ def synthesize_voiceover_audio_bytes(
     piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=speed)
     if piper_wav:
         result = (piper_wav, "audio/wav")
-        if len(_NEURAL_AUDIO_CACHE) >= 64:
+        if len(_NEURAL_AUDIO_CACHE) >= 8:
             _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
         _NEURAL_AUDIO_CACHE[cache_key] = result
         return result
@@ -1357,7 +1369,7 @@ def synthesize_voiceover_audio_bytes(
         if ok and tmp_wav_path.exists():
             wav_bytes = tmp_wav_path.read_bytes()
             result = (wav_bytes, "audio/wav")
-            if len(_NEURAL_AUDIO_CACHE) >= 64:
+            if len(_NEURAL_AUDIO_CACHE) >= 8:
                 _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
             _NEURAL_AUDIO_CACHE[cache_key] = result
             return result
@@ -3284,9 +3296,13 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             )
 
         try:
-            with ThreadPoolExecutor(max_workers=workers) as executor:
-                for raw in executor.map(_worker, range(total_frames)):
-                    proc.stdin.write(raw)
+            if workers <= 1:
+                for f_idx in range(total_frames):
+                    proc.stdin.write(_worker(f_idx))
+            else:
+                with ThreadPoolExecutor(max_workers=workers) as executor:
+                    for raw in executor.map(_worker, range(total_frames)):
+                        proc.stdin.write(raw)
             proc.stdin.flush()
         finally:
             proc.stdin.close()
@@ -3297,4 +3313,6 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             err = stderr_bytes.decode("utf-8", errors="ignore")
             raise RuntimeError(f"ffmpeg video encoding failed: {err}")
 
+    import gc
+    gc.collect()
     return output_path

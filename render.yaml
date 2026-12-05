@@ -34,9 +34,9 @@ services:
       - key: AUTO_RENDER_VIDEO
         value: "true"
       - key: VIDEO_PIPELINE_AUTO_PRESET
-        value: social_duo
+        value: youtube_master
       - key: VIDEO_PIPELINE_DEFAULT_FPS
-        value: "15"
+        value: "12"
       - key: VIDEO_PIPELINE_DEFAULT_DURATION_SEC
         value: "5.0"
       - key: VIDEO_RENDER_SCALE

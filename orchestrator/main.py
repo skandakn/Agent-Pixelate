@@ -139,10 +139,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             band.active_transport,
             data_dir,
         )
-        # Pre-warm self-hosted Piper neural female TTS in the background so cold-start latency stays low
-        from orchestrator.video_renderer import _get_piper_voice
-
-        asyncio.create_task(asyncio.to_thread(_get_piper_voice))
         try:
             yield
         finally:
@@ -197,7 +193,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, Any]:
-        """Service health, 5-sponsor stack diagnostics, and runtime telemetry."""
+        """Fast liveness probe used by Render and by clients waking the service."""
+        return {
+            "status": "ok",
+            "service": cfg.app_name,
+            "version": cfg.app_version,
+            "timestamp": utc_now().isoformat(),
+        }
+
+    @app.get("/health/diagnostics", tags=["system"])
+    async def health_diagnostics() -> dict[str, Any]:
+        """Detailed provider diagnostics; kept off the deployment liveness path."""
         agent37_report = await coordinator.agent37.health_report()
         lyzr_health = await coordinator.lyzr_analyst.health_check()
         finch_summary = coordinator.finch_loader.get_telemetry_summary()
