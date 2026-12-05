@@ -407,6 +407,35 @@ class CampaignCoordinator:
         task.add_done_callback(self._background_tasks.discard)
         return task
 
+    def _schedule_video_render_event(
+        self,
+        *,
+        campaign_id: str,
+        room_id: str,
+        event_type: EventType,
+        message: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Publish optional collaboration telemetry without delaying the MP4 response."""
+        async def _publish() -> None:
+            try:
+                await self.band.post_room_message(
+                    campaign_id=campaign_id,
+                    room_id=room_id,
+                    sender=AgentHandle.VISUAL.value,
+                    event_type=event_type,
+                    message=message,
+                    payload=payload,
+                    trigger_mentions=False,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Video render event delivery failed: %s", exc)
+
+        self._spawn(
+            _publish(),
+            name=f"video-render-event-{event_type.value}-{campaign_id[-8:]}",
+        )
+
     async def start_campaign(self, request: CampaignRequest) -> CampaignResponse:
         """Create campaign state, initialize a Band room, and trigger `@visual_pixelate`."""
         campaign_id = f"camp_{uuid4().hex[:12]}"
@@ -2614,38 +2643,9 @@ class CampaignCoordinator:
         except KeyError:
             pass
 
-        a37_job = await self.agent37.run_campaign_render_job(
-            campaign_id,
-            f"ffmpeg render aspect={aspect_ratio} style={shot_style} voice={voice}",
-        )
-        await self.store.update_sponsor_telemetry(
-            campaign_id,
-            "agent37",
-            {
-                "last_job_id": a37_job.job_id,
-                "sandbox_id": a37_job.sandbox_id,
-                "runtime_enabled": self.agent37.runtime_enabled,
-                "volume_name": self.agent37.volume_name,
-                "exit_code": a37_job.exit_code,
-            },
-        )
-        await self.band.post_room_message(
+        self._schedule_video_render_event(
             campaign_id=campaign_id,
             room_id=campaign.room_id,
-            sender=AgentHandle.ORCHESTRATOR.value,
-            event_type=EventType.AGENT37_SANDBOX,
-            message=(
-                f"Agent37 volume `{self.agent37.volume_name}` sandbox job `{a37_job.job_id}` ready "
-                f"({aspect_ratio}, `{shot_style}`)."
-            ),
-            payload=a37_job.model_dump(mode="json"),
-            trigger_mentions=False,
-        )
-
-        await self.band.post_room_message(
-            campaign_id=campaign_id,
-            room_id=campaign.room_id,
-            sender=AgentHandle.VISUAL.value,
             event_type=EventType.AGENT_THINKING,
             message=(
                 f"Rendering custom {aspect_ratio} MP4 cut using `{shot_style}` shot recipe "
@@ -2659,7 +2659,6 @@ class CampaignCoordinator:
                 "enable_character": enable_character,
                 "character_avatar": character_avatar,
             },
-            trigger_mentions=False,
         )
 
         video_asset = await self._render_video_asset(
@@ -2678,14 +2677,12 @@ class CampaignCoordinator:
         # Persist the newly rendered video atomically onto the campaign's visual_output
         await self.store.append_visual_assets(campaign_id, [video_asset])
 
-        await self.band.post_room_message(
+        self._schedule_video_render_event(
             campaign_id=campaign_id,
             room_id=campaign.room_id,
-            sender=AgentHandle.VISUAL.value,
             event_type=EventType.ASSET_GENERATED,
             message=f"Custom MP4 video ready: {video_asset.title}",
             payload={"asset": video_asset.model_dump(mode="json")},
-            trigger_mentions=False,
         )
 
         return video_asset

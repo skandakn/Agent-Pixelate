@@ -858,7 +858,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         campaign_id: str,
         body: VideoPipelineRequest | None = None,
     ) -> VideoPipelineRun:
-        """Run the 5-stage automated video production pipeline (Director -> Audio -> Parallel MP4 -> Agent37 QA -> Publish)."""
+        """Run the 5-stage automated video production pipeline (Director -> Audio -> Parallel MP4 -> Local QA -> Publish)."""
         try:
             return await coordinator.run_video_pipeline(campaign_id, body)
         except KeyError as exc:

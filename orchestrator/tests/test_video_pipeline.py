@@ -112,7 +112,7 @@ def test_prepare_shared_audio_and_inspect_mp4_artifact(tmp_path: Path) -> None:
     assert int(audit["qa_score"]) >= 88
 
 
-def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) -> None:
+def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path, monkeypatch) -> None:
     settings = Settings(
         campaign_data_dir=str(tmp_path),
         band_api_key=None,
@@ -122,6 +122,10 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
     app = create_app(settings=settings)
 
     with TestClient(app) as client:
+        async def _unexpected_remote_qa(*args, **kwargs):
+            raise AssertionError("Video QA must inspect the locally rendered MP4 without remote sandbox setup")
+
+        monkeypatch.setattr(app.state.coordinator.agent37, "run_campaign_render_job", _unexpected_remote_qa)
         gen = client.post(
             "/api/campaigns/generate",
             json={
@@ -199,6 +203,10 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
         assert len(run["cuts"]) == 3
         assert run["qa_score"] == 100
         assert all(cut["qa_passed"] and cut["file_size_bytes"] == len(fake_mp4_bytes) for cut in run["cuts"])
+        assert all(cut["agent37_job_id"] is None for cut in run["cuts"])
+        qa_stage = next(stage for stage in run["stages"] if stage["stage_id"] == "agent37_qa")
+        assert qa_stage["sponsor_tag"] == "Local FFprobe"
+        assert "Local MP4 QA" in qa_stage["detail"]
 
         # Verify GET endpoint returns persisted run & AdaL trace includes automated span
         get_res = client.get(f"/api/campaigns/{campaign_id}/video-pipeline")
@@ -212,6 +220,63 @@ def test_video_pipeline_api_executes_5_stages_and_persists_cuts(tmp_path: Path) 
         room = client.get(f"/api/campaigns/{campaign_id}/band/room").json()
         event_types = {m["event_type"] for m in room["messages"]}
         assert "video_pipeline_stage" in event_types
+
+
+def test_manual_video_render_does_not_wait_for_agent37_sandbox(tmp_path: Path, monkeypatch) -> None:
+    settings = Settings(
+        campaign_data_dir=str(tmp_path),
+        band_api_key=None,
+        agents_service_url=None,
+        enable_local_agent_fallback=True,
+    )
+    app = create_app(settings=settings)
+
+    with TestClient(app) as client:
+        generated = client.post(
+            "/api/campaigns/generate",
+            json={
+                "brand_name": "QuickCut",
+                "product_description": "A lightweight portable audio speaker.",
+                "target_audience": "People on the go",
+                "brand_tone": "Bold",
+                "platforms": ["YouTube"],
+                "num_concepts": 1,
+            },
+        )
+        assert generated.status_code == 202
+        campaign_id = generated.json()["campaign_id"]
+        coordinator = app.state.coordinator
+
+        async def _unexpected_remote_render_job(*args, **kwargs):
+            raise AssertionError("Manual MP4 rendering must not wait for an Agent37 sandbox")
+
+        async def _fast_local_render(**kwargs) -> VisualAsset:
+            campaign = kwargs["campaign"]
+            asset_path = coordinator.store.assets_dir(campaign.campaign_id) / "fast-cut.mp4"
+            asset_path.write_bytes(b"\x00\x00\x00\x18ftypisom" + b"\x00" * 4096)
+            return VisualAsset(
+                asset_id="video_fast_test",
+                title="QuickCut Fast Cut",
+                platform="video_cinema",
+                aspect_ratio="16:9",
+                prompt_used="test render",
+                file_path=str(asset_path),
+                asset_url=f"/api/campaigns/{campaign.campaign_id}/assets/fast-cut.mp4",
+                mime_type="video/mp4",
+                width=1280,
+                height=720,
+                color_tokens=["#000000", "#10B981"],
+            )
+
+        monkeypatch.setattr(coordinator.agent37, "run_campaign_render_job", _unexpected_remote_render_job)
+        monkeypatch.setattr(coordinator, "_render_video_asset", _fast_local_render)
+        response = client.post(
+            f"/api/campaigns/{campaign_id}/video",
+            json={"aspect_ratio": "16:9", "shot_style": "obsidian_cinema", "enable_voiceover": False},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["asset_id"] == "video_fast_test"
 
 
 def test_auto_render_video_triggers_on_copy_completion_when_enabled(tmp_path: Path, monkeypatch) -> None:

@@ -17,6 +17,7 @@ from orchestrator.video_renderer import (
     _draw_stickman_stage_presenter,
     _draw_youtube_ad_chrome_overlay,
     _load_font,
+    _render_worker_count,
     _wrap_text,
     solve_two_bone_ik,
 )
@@ -50,6 +51,10 @@ def test_video_render_spec_defaults_and_character_fields():
 def test_video_exports_use_platform_ready_720p_dimensions():
     assert video_output_dimensions("16:9") == (1280, 720)
     assert video_output_dimensions("9:16") == (720, 1280)
+
+
+def test_renderer_worker_count_respects_small_container_limit():
+    assert 1 <= _render_worker_count() <= 4
 
 
 def test_wrapped_campaign_copy_truncates_with_ellipsis_instead_of_losing_tail():
@@ -163,7 +168,11 @@ def test_resolve_edge_voice_and_foley_sfx_wav():
     assert len(foley) > 10000
 
 
-def test_synthesize_voiceover_audio_bytes_offline_fallback():
+def test_synthesize_voiceover_audio_bytes_uses_local_fast_fallback(monkeypatch):
+    monkeypatch.setattr(
+        "orchestrator.video_renderer._synthesize_edge_tts_mp3",
+        lambda *args, **kwargs: pytest.fail("Video Studio voiceover must not block on remote TTS"),
+    )
     audio_bytes, mime_type = synthesize_voiceover_audio_bytes(
         "Introducing LumaDrop Hydro. UV-C pure hydration on the move.",
         voice="maya",

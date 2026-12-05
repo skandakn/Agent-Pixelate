@@ -204,7 +204,7 @@ sequenceDiagram
 - **1-Click Multi-Format Batch Engine (`/api/campaigns/{id}/video-pipeline`):** Produces **YouTube + Shorts Duo (`16:9` + `9:16`)**, **A/B 3-Cut Suite**, or single masters in parallel from a single brief.
 - **720p HD MP4 Exports:** Landscape cuts render at 1280×720 and Shorts at 720×1280, with 24fps motion and CRF 18 H.264 encoding.
 - **Three.js 3D World + 2-Bone IK Stickman Presenter:** Continuous GPU stage + articulated Stickman host (`maya`, `leo`, `aria`, `pixel`) synchronized to Web Audio lip-sync visemes and local `.webm` capture.
-- **Single-Pass Audio Mastering + Fast Fallback:** Synthesizes soundtrack, Foley SFX, and neural/SAPI voiceover once per batch with a circuit-broken Edge-TTS timeout (`VIDEO_PIPELINE_TTS_TIMEOUT_SEC`) and Agent37 MP4 container QA auditing (`ftyp` + stream probe).
+- **Single-Pass Local Audio + QA:** Warms the bundled female Piper voice, soundtrack, and Foley once per batch; it falls back to local OS speech without waiting on a network TTS request. MP4 container and stream checks run locally with FFprobe.
 
 ```mermaid
 sequenceDiagram
@@ -214,7 +214,7 @@ sequenceDiagram
     participant Dir as Stage 1 Director (Lyzr+Finch)
     participant Aud as Stage 2 Audio Cache (AdaL)
     participant Enc as Stage 3 Parallel FFmpeg
-    participant QA as Stage 4 Agent37 QA
+    participant QA as Stage 4 Local FFprobe QA
     participant Room as Stage 5 BAND Room & Store
 
     User->>API: POST /api/campaigns/{id}/video-pipeline (preset)
@@ -223,7 +223,7 @@ sequenceDiagram
     API->>Aud: Warm shared voiceover + soundtrack + Foley cache
     API->>Enc: Fan out 16:9, 9:16 & A/B variant cuts via Semaphore
     Enc->>QA: Inspect MP4 ftyp header, byte size & audio streams
-    QA->>Room: Record Agent37 QA job + AdaL span + append assets
+    QA->>Room: Record local MP4 QA + AdaL span + append assets
     Room-->>User: Stream WebSocket cuts directly into MP4 Player
 ```
 

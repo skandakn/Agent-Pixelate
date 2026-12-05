@@ -2,9 +2,9 @@
 
 Coordinates:
 1. Director Plan (`director_plan`) — AI creative presets from Brand Tone + Lyzr Intel + Finch Skills
-2. Audio Mastering (`audio_mastering`) — Shared neural/SAPI voiceover + Foley + soundtrack cache warmup
+2. Audio Mastering (`audio_mastering`) — Shared local neural/SAPI voiceover + Foley + soundtrack cache warmup
 3. Parallel Multi-Format Render (`parallel_render`) — Concurrent semaphore-bounded FFmpeg H.264 cuts
-4. Agent37 Sandbox QA (`agent37_qa`) — Container signature (`ftyp`), size & stream verification
+4. Local MP4 QA (`agent37_qa`) — Container signature (`ftyp`), size & stream verification
 5. Atomic Storefront Publish (`publish_assets`) — Persisted assets, AdaL traces & BAND WS telemetry
 """
 
@@ -232,7 +232,7 @@ def _initial_stages() -> list[VideoPipelineStageState]:
             stage_id="agent37_qa",
             label="Container & Stream QA",
             owner_agent=AgentHandle.CRITIC.value,
-            sponsor_tag="Agent37",
+            sponsor_tag="Local FFprobe",
             status="pending",
         ),
         VideoPipelineStageState(
@@ -435,31 +435,20 @@ class AutomatedVideoPipelineRunner:
             await self._emit_stage_update(campaign, run, s3)
 
             # ------------------------------------------------------------------
-            # Stage 4: Agent37 Container & Stream QA Verification
+            # Stage 4: Local Container & Stream QA Verification
             # ------------------------------------------------------------------
             s4 = stage_map["agent37_qa"]
             s4.status = "running"
             s4_t0 = time.perf_counter()
 
-            a37_job = await self.agent37.run_campaign_render_job(
-                campaign.campaign_id,
-                f"video-pipeline qa preset={req.preset} cuts={len(rendered_tuples)}",
-            )
-            await self.store.update_sponsor_telemetry(
-                campaign.campaign_id,
-                "agent37",
-                {
-                    "last_job_id": a37_job.job_id,
-                    "sandbox_id": a37_job.sandbox_id,
-                    "runtime_enabled": self.agent37.runtime_enabled,
-                    "volume_name": self.agent37.volume_name,
-                    "exit_code": a37_job.exit_code,
-                },
-            )
-
             cut_artifacts: list[VideoPipelineCutArtifact] = []
-            for planned, asset, render_ms in rendered_tuples:
-                qa_info = await asyncio.to_thread(inspect_mp4_artifact, Path(asset.file_path))
+            qa_results = await asyncio.gather(
+                *(
+                    asyncio.to_thread(inspect_mp4_artifact, Path(asset.file_path))
+                    for _, asset, _ in rendered_tuples
+                )
+            )
+            for (planned, asset, render_ms), qa_info in zip(rendered_tuples, qa_results, strict=True):
                 cut_artifacts.append(
                     VideoPipelineCutArtifact(
                         asset=asset,
@@ -470,7 +459,7 @@ class AutomatedVideoPipelineRunner:
                         qa_passed=bool(qa_info["qa_passed"]),
                         qa_score=int(qa_info["qa_score"]),
                         has_audio_stream=bool(qa_info["has_audio_stream"]),
-                        agent37_job_id=a37_job.job_id,
+                        agent37_job_id=None,
                         render_duration_ms=render_ms,
                     )
                 )
@@ -483,7 +472,7 @@ class AutomatedVideoPipelineRunner:
             )
             s4.duration_ms = max(1, int((time.perf_counter() - s4_t0) * 1000))
             s4.status = "completed"
-            s4.detail = f"QA {run.qa_score}/100 across {len(cut_artifacts)} cut(s) via `{a37_job.job_id}`"
+            s4.detail = f"Local MP4 QA {run.qa_score}/100 across {len(cut_artifacts)} cut(s)"
             await self._emit_stage_update(campaign, run, s4)
 
             # ------------------------------------------------------------------

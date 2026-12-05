@@ -150,6 +150,26 @@ def video_output_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
     return (720, 1280) if aspect_ratio == "9:16" else (1280, 720)
 
 
+def _render_worker_count() -> int:
+    """Respect container CPU quotas and avoid overcommitting Render instances."""
+    cpu_count = os.cpu_count() or 1
+    try:
+        quota_text, period_text = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if quota_text != "max":
+            quota, period = int(quota_text), int(period_text)
+            if quota > 0 and period > 0:
+                cpu_count = min(cpu_count, max(1, math.ceil(quota / period)))
+    except (OSError, ValueError):
+        try:
+            quota = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text())
+            period = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text())
+            if quota > 0 and period > 0:
+                cpu_count = min(cpu_count, max(1, math.ceil(quota / period)))
+        except (OSError, ValueError):
+            pass
+    return max(1, min(4, cpu_count))
+
+
 # ---------------------------------------------------------------------------
 # Measured Easing Curves (inspired by motionmaxxing & hyperframes-animation)
 # ---------------------------------------------------------------------------
@@ -896,7 +916,7 @@ def _synthesize_edge_tts_mp3(
     if _time.monotonic() < _EDGE_TTS_COOLDOWN_UNTIL:
         return None
 
-    timeout_sec = max(1.0, min(6.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "2.0"))))
+    timeout_sec = max(0.75, min(6.0, float(os.environ.get("VIDEO_PIPELINE_TTS_TIMEOUT_SEC", "1.25"))))
     cooldown_sec = max(5.0, float(os.environ.get("VIDEO_PIPELINE_TTS_COOLDOWN_SEC", "300")))
     rate_pct = max(-30, min(40, int(round((speed - 1.0) * 100)) + rate_delta_pct))
     rate_str = f"{rate_pct:+d}%"
@@ -1133,7 +1153,7 @@ def synthesize_foley_sfx_wav(
 
 
 def _get_piper_voice() -> Any:
-    """Lazily load (or download if missing) the fast Piper VITS neural female voice."""
+    """Lazily load the bundled Piper VITS female voice when its model is available."""
     global _PIPER_VOICE
     if _PIPER_VOICE is not None:
         return _PIPER_VOICE
@@ -1144,7 +1164,6 @@ def _get_piper_voice() -> Any:
         if _PIPER_VOICE is not None:
             return _PIPER_VOICE
         try:
-            import urllib.request
             try:
                 from piper_tts import PiperVoice  # type: ignore[import-untyped]
             except ImportError:
@@ -1157,27 +1176,19 @@ def _get_piper_voice() -> Any:
                 Path.home() / ".cache" / "pixelate" / "piper",
             ]
             model_name = "en_US-hfc_female-medium"
-            model_dir: Path | None = None
-            for d in candidate_dirs:
-                if d and (d / f"{model_name}.onnx").is_file() and (d / f"{model_name}.onnx.json").is_file():
-                    model_dir = d
-                    break
-
+            model_dir = next(
+                (
+                    directory
+                    for directory in candidate_dirs
+                    if directory
+                    and (directory / f"{model_name}.onnx").is_file()
+                    and (directory / f"{model_name}.onnx.json").is_file()
+                ),
+                None,
+            )
             if model_dir is None:
-                model_dir = Path.home() / ".cache" / "pixelate" / "piper"
-                model_dir.mkdir(parents=True, exist_ok=True)
-                onnx_p = model_dir / f"{model_name}.onnx"
-                json_p = model_dir / f"{model_name}.onnx.json"
-                if not onnx_p.is_file():
-                    urllib.request.urlretrieve(
-                        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx",
-                        onnx_p,
-                    )
-                if not json_p.is_file():
-                    urllib.request.urlretrieve(
-                        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json",
-                        json_p,
-                    )
+                logger.info("Piper model is not installed; using the next available TTS engine")
+                return None
 
             _PIPER_VOICE = PiperVoice.load(
                 str(model_dir / f"{model_name}.onnx"),
@@ -1263,11 +1274,7 @@ def synthesize_voiceover_audio_bytes(
     speed: float = 1.0,
 ) -> tuple[bytes, str]:
     """
-    Synthesize soft human-like female studio voiceover (`audio/mpeg` or `audio/wav`).
-
-    Tries Microsoft Neural Edge-TTS first (fast ~1.2s when reachable), then immediately
-    uses fast self-hosted Piper VITS neural female TTS (`en_US-hfc_female-medium`),
-    avoiding robotic `espeak-ng` fallback on cloud servers.
+    Synthesize female studio voiceover (`audio/wav`) from the bundled neural model or local OS voice.
     """
     import tempfile
 
@@ -1278,21 +1285,6 @@ def synthesize_voiceover_audio_bytes(
     cache_key = (clean_script, voice.lower(), brand_tone.lower(), round(speed, 2))
     if cache_key in _NEURAL_AUDIO_CACHE:
         return _NEURAL_AUDIO_CACHE[cache_key]
-
-    edge_voice, pitch_str, rate_delta_pct, _ = resolve_voice_prosody(voice=voice, brand_tone=brand_tone)
-    mp3_bytes = _synthesize_edge_tts_mp3(
-        clean_script,
-        edge_voice,
-        speed=speed,
-        pitch=pitch_str,
-        rate_delta_pct=rate_delta_pct,
-    )
-    if mp3_bytes:
-        result = (mp3_bytes, "audio/mpeg")
-        if len(_NEURAL_AUDIO_CACHE) >= 64:
-            _NEURAL_AUDIO_CACHE.pop(next(iter(_NEURAL_AUDIO_CACHE)))
-        _NEURAL_AUDIO_CACHE[cache_key] = result
-        return result
 
     piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=speed)
     if piper_wav:
@@ -1334,7 +1326,7 @@ def _synthesize_voiceover_wav(
     brand_tone: str = "Bold",
     duration_sec: float = 8.0,
 ) -> bool:
-    """Synthesize speech into `output_wav_path` using neural edge-tts, SAPI, say, espeak-ng, or formant fallback."""
+    """Synthesize speech using the bundled female Piper model or a local OS voice."""
     clean_script = script.strip()
     if not clean_script:
         return False
@@ -1346,22 +1338,15 @@ def _synthesize_voiceover_wav(
 
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # 0. Primary cloud human voice: edge-tts neural speech -> 44.1 kHz WAV
-    edge_voice, pitch_str, rate_delta_pct, is_male = resolve_voice_prosody(voice, brand_tone)
-    mp3_bytes = _synthesize_edge_tts_mp3(
-        clean_script, edge_voice, speed=1.0, pitch=pitch_str, rate_delta_pct=rate_delta_pct
-    )
-    if mp3_bytes and _convert_audio_bytes_to_wav(mp3_bytes, ".mp3", output_wav_path):
-        _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
-        return True
-
-    # 1. Fast self-hosted neural female fallback: Piper VITS ONNX -> 44.1 kHz WAV
+    # Prefer the pre-bundled female neural voice. A render must not wait on an external TTS request.
+    is_male = resolve_voice_prosody(voice, brand_tone)[3]
+    # Fast self-hosted neural female voice: Piper VITS ONNX -> 44.1 kHz WAV.
     piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=1.0)
     if piper_wav and _convert_audio_bytes_to_wav(piper_wav, ".wav", output_wav_path):
         _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
         return True
 
-    # 1. Windows SAPI (Microsoft Zira / Microsoft David) via PowerShell
+    # Windows SAPI (Microsoft Zira / Microsoft David) via PowerShell.
     if os.name == "nt" and shutil.which("powershell"):
         try:
             target = "David" if is_male else "Zira"
@@ -1401,7 +1386,7 @@ $syn.Dispose()
                     ],
                     capture_output=True,
                     text=True,
-                    timeout=20,
+                    timeout=5,
                 )
                 if (
                     proc.returncode == 0
@@ -1417,14 +1402,14 @@ $syn.Dispose()
         except Exception as exc:
             logger.warning("Windows SAPI voiceover synthesis fallback: %s", exc)
 
-    # 2. Linux espeak-ng / espeak fallback
+    # Linux espeak-ng / espeak fallback.
     for espeak_bin in ("espeak-ng", "espeak"):
         if shutil.which(espeak_bin):
             try:
                 proc = subprocess.run(
                     [espeak_bin, "-w", str(output_wav_path), clean_script],
                     capture_output=True,
-                    timeout=15,
+                    timeout=5,
                 )
                 if (
                     proc.returncode == 0
@@ -1436,7 +1421,7 @@ $syn.Dispose()
             except Exception as exc:
                 logger.warning("%s voiceover synthesis error: %s", espeak_bin, exc)
 
-    # 3. macOS say fallback
+    # macOS say fallback.
     if shutil.which("say") and shutil.which("ffmpeg"):
         try:
             with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as aiff_file:
@@ -1444,13 +1429,13 @@ $syn.Dispose()
             proc = subprocess.run(
                 ["say", "-o", str(aiff_path), clean_script],
                 capture_output=True,
-                timeout=15,
+                timeout=5,
             )
             if proc.returncode == 0 and aiff_path.exists():
                 subprocess.run(
                     ["ffmpeg", "-y", "-i", str(aiff_path), str(output_wav_path)],
                     capture_output=True,
-                    timeout=10,
+                    timeout=5,
                 )
                 aiff_path.unlink(missing_ok=True)
                 if output_wav_path.exists() and output_wav_path.stat().st_size > 1000:
@@ -2827,6 +2812,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
     width, height = video_output_dimensions(spec.aspect_ratio)
     design_scale = height / (480 if height > width else 270)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
+    workers = _render_worker_count()
 
     palette = spec.palette if len(spec.palette) >= 3 else ["#09090B", "#8B5CF6", "#06B6D4", "#F8FAFC"]
     is_light_ground = spec.shot_style in ("vox_collage", "ink_press")
@@ -2887,7 +2873,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         vo_wav_path = Path(tmpdir) / "voiceover.wav"
         vo_script = build_voiceover_script(spec) if (spec.enable_voiceover and spec.voice != "none") else ""
 
-        # Synthesize soundtrack + Edge-TTS voiceover concurrently while precomputing sprites & hero crops
+        # Synthesize soundtrack + local voiceover concurrently while precomputing sprites & hero crops.
         with ThreadPoolExecutor(max_workers=2) as audio_pool:
             sound_fut = audio_pool.submit(
                 _synthesize_soundtrack_wav, wav_path, spec.duration_sec, spec.shot_style
@@ -3021,7 +3007,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-tune",
                 "zerolatency",
                 "-threads",
-                "0",
+                str(workers),
                 "-crf",
                 "18",
                 "-pix_fmt",
@@ -3062,7 +3048,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-tune",
                 "zerolatency",
                 "-threads",
-                "0",
+                str(workers),
                 "-crf",
                 "18",
                 "-pix_fmt",
@@ -3084,8 +3070,6 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             stderr=subprocess.PIPE,
         )
         assert proc.stdin is not None
-
-        workers = min(8, os.cpu_count() or 4)
 
         def _worker(f_idx: int) -> bytes:
             t = f_idx / spec.fps
