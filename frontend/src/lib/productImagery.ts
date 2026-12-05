@@ -331,7 +331,7 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
     ],
   },
   tech_hardware: {
-    keywords: ["keyboard", "mouse", "laptop", "computer", "desk", "monitor", "gadget", "charger", "hardware"],
+    keywords: ["keyboard", "keycap", "mouse", "trackpad", "laptop", "computer", "monitor", "webcam", "gpu", "hardware"],
     options: [
       {
         label: "Studio Monolith",
@@ -367,16 +367,65 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       },
     ],
   },
+  lighting_lamp: {
+    keywords: [
+      "lamp",
+      "lamps",
+      "desk lamp",
+      "table lamp",
+      "floor lamp",
+      "halo",
+      "circadian",
+      "luminaire",
+      "lantern",
+      "sconce",
+      "bulb",
+      "amber",
+      "diffuser",
+    ],
+    options: [
+      {
+        label: "Studio Monolith",
+        style: "studio",
+        imageUrl: "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1400&q=85",
+        description: "Architectural brushed aluminum desk lamp emitting warm amber glow on minimalist surface.",
+        lighting: "Soft circadian sunset key glow balanced with cool matte shadow fill",
+        composition: "Centered monolithic lamp silhouette with clean editorial negative space",
+      },
+      {
+        label: "Lifestyle In-Situ",
+        style: "lifestyle",
+        imageUrl: "https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?auto=format&fit=crop&w=1400&q=85",
+        description: "Warm evening architectural lighting transforming a calm home studio.",
+        lighting: "Ambient golden tungsten spill across natural oak and plaster",
+        composition: "Rule-of-thirds interior scene celebrating evening calm and focus",
+      },
+      {
+        label: "Macro Craftsmanship",
+        style: "macro",
+        imageUrl: "https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=1400&q=85",
+        description: "Precision close-up on optical diffuser ring and satin anodized stem.",
+        lighting: "Glare-free warm rim light tracing machined metal curvature",
+        composition: "Tight 45-degree macro angle spotlighting hardware finish",
+      },
+      {
+        label: "Dark Editorial",
+        style: "editorial",
+        imageUrl: "https://images.unsplash.com/photo-1517991104123-1d56a6e81ed9?auto=format&fit=crop&w=1400&q=85",
+        description: "Moody twilight studio study with luminous radial halo dispersion.",
+        lighting: "High-contrast warm halo core against deep charcoal interior shadows",
+        composition: "Asymmetric editorial framing tailored for design-forward buyers",
+      },
+    ],
+  },
   smart_home: {
     keywords: [
       "smart home",
       "ambient hub",
       "climate",
-      "lighting",
       "thermostat",
       "voice dial",
       "home automation",
-      "interior",
       "smart hub",
     ],
     options: [
@@ -868,6 +917,55 @@ export function getProductVisualOptions(
 ): VisualOption[] {
   const category = detectProductCategory(brief);
   const template = CATEGORY_TEMPLATES[category] ?? CATEGORY_TEMPLATES.general_luxury;
+  const prod = brief?.productName?.trim();
+  const desc = brief?.productDescription?.trim();
+
+  // For open-ended custom products that aren't in fixed presets (or generic fallback),
+  // synthesize bespoke open-source FLUX photography matching the exact user product.
+  if (category === "general_luxury" && prod) {
+    const angles: Array<{ label: string; style: VisualStyle; suffix: string; lighting: string; composition: string }> = [
+      {
+        label: "AI Studio Monolith",
+        style: "studio",
+        suffix: "commercial studio product photography on matte dark pedestal, soft rim lighting, 8k, no text",
+        lighting: "Dual softbox studio rim with clean architectural ground contrast",
+        composition: "Centered product isolation with 20% negative breathing space",
+      },
+      {
+        label: "Lifestyle In-Situ",
+        style: "lifestyle",
+        suffix: "modern lifestyle environment photography, natural warm daylight, editorial depth of field, no text",
+        lighting: "Warm ambient sunlight with soft directional shadows",
+        composition: "Rule-of-thirds environmental framing",
+      },
+      {
+        label: "Macro Craftsmanship",
+        style: "macro",
+        suffix: "extreme macro detail product photography showing materials and finish, crisp studio light, no text",
+        lighting: "Precision micro-spotlight highlighting material texture",
+        composition: "Tight 45-degree macro crop celebrating craftsmanship",
+      },
+      {
+        label: "Dark Editorial",
+        style: "editorial",
+        suffix: "high-contrast dark luxury commercial campaign shot, dramatic spotlight, no text",
+        lighting: "Dramatic single-key overhead spotlight with moody contrast",
+        composition: "Bold asymmetric editorial framing",
+      },
+    ];
+    return angles.map((a, idx) => {
+      const prompt = encodeURIComponent(`${prod} (${desc || prod}), ${a.suffix}`.slice(0, 260));
+      return {
+        id: `${campaignId || "camp"}-opt-${idx + 1}-${a.style}`,
+        label: a.label,
+        style: a.style,
+        imageUrl: `https://image.pollinations.ai/prompt/${prompt}?width=1200&height=1200&model=flux&seed=${idx + 31}&nologo=true`,
+        description: `${prod} — ${a.label.toLowerCase()} generated directly from your brief.`,
+        lighting: a.lighting,
+        composition: a.composition,
+      };
+    });
+  }
 
   return (template?.options || []).map((opt, idx) => ({
     id: `${campaignId || "camp"}-opt-${idx + 1}-${opt.style}`,
@@ -1144,6 +1242,22 @@ const POSTER_METADATA_BY_CATEGORY: Record<string, Omit<PosterMetadata, "headline
       "EXTENDED RANGE BATTERY",
     ],
     ctaText: "RESERVE BUILD →",
+  },
+  lighting_lamp: {
+    headlines: [
+      "LIGHT TUNED TO YOUR RHYTHM.",
+      "CIRCADIAN CALM. ZERO GLARE.",
+      "WARM AMBER CRAFT FOR DEEP WORK.",
+    ],
+    badge: "CIRCADIAN LIGHTING // STUDIO SERIES",
+    tagline: "Sculpted aluminum ambient lamp engineered for effortless focus and calm evenings.",
+    features: [
+      "WARM AMBER SUNSET MODE",
+      "GLARE-FREE OPTICAL DIFFUSER",
+      "AUTOMATIC FOCUS DIMMING",
+      "BRUSHED ALUMINUM CHASSIS",
+    ],
+    ctaText: "ILLUMINATE YOUR SPACE →",
   },
 };
 

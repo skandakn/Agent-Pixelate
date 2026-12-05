@@ -141,4 +141,20 @@ describe("productImagery & Commercial Poster Engine", () => {
     expect(detectProductCategory(finBrief)).toBe("fintech_finance");
     expect(getPosterMetadataForBrief(finBrief).ctaText).toBe("START BUILDING →");
   });
+
+  it("classifies desk lamps as lighting_lamp instead of tech_hardware keyboard", () => {
+    const lampBrief: CampaignBrief = {
+      productName: "Solace Halo Smart Lamp",
+      productDescription:
+        "Circadian-syncing brushed aluminum desk lamp with warm amber sunset mode and glare-free optical diffuser.",
+      targetAudience: "Remote founders and architects",
+      brandTone: "Minimalist",
+      platforms: ["Instagram", "LinkedIn"],
+    };
+    expect(detectProductCategory(lampBrief)).toBe("lighting_lamp");
+    const options = getProductVisualOptions(lampBrief, "camp_lamp");
+    expect(options).toHaveLength(4);
+    expect(options[0].imageUrl).not.toContain("photo-1587829741301");
+    expect(options[0].imageUrl).toContain("photo-1507473885765");
+  });
 });

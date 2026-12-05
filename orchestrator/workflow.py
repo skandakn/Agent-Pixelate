@@ -22,6 +22,7 @@ import re
 import shutil
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
@@ -110,12 +111,16 @@ _PRODUCT_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
         "shoe", "shoes", "sneaker", "sneakers", "footwear", "apparel",
         "jacket", "hoodie", "marathon", "strider", "runner", "runners",
     ),
+    "lighting_lamp": (
+        "lamp", "lamps", "desk lamp", "table lamp", "floor lamp", "halo", "circadian",
+        "luminaire", "lantern", "sconce", "bulb", "amber", "diffuser",
+    ),
     "smart_home": (
-        "smart home", "ambient hub", "climate", "lighting", "thermostat",
-        "voice dial", "home automation", "interior", "smart hub",
+        "smart home", "ambient hub", "climate", "thermostat",
+        "voice dial", "home automation", "smart hub",
     ),
     "tech_hardware": (
-        "keyboard", "mouse", "laptop", "computer", "desk", "monitor", "gadget", "charger", "hardware",
+        "keyboard", "keycap", "mouse", "trackpad", "laptop", "computer", "monitor", "webcam", "gpu", "hardware",
     ),
     "saas_software": (
         "saas", "software", "devtools", "devtool", "workflow", "agentic", "agent", "agents",
@@ -201,6 +206,12 @@ _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
         "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1607522370275-f14206abe5d3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1515955656352-a1fa3ffcd111?auto=format&fit=crop&w=1200&q=80",
+    ],
+    "lighting_lamp": [
+        "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1517991104123-1d56a6e81ed9?auto=format&fit=crop&w=1200&q=80",
     ],
     "smart_home": [
         "https://images.unsplash.com/photo-1558002038-1055907df827?auto=format&fit=crop&w=1200&q=80",
@@ -2016,7 +2027,40 @@ class CampaignCoordinator:
                 except Exception as exc:
                     logger.warning("Gemini image generation failed on %s: %s", model, exc)
 
-        logger.warning("All Gemini native image candidates unavailable; using category-matched studio fallback.")
+        logger.warning("All Gemini native image candidates unavailable; trying open-source FLUX.")
+        return None
+
+    async def _pollinations_generate_image(
+        self, prompt: str, aspect_ratio: str = "1:1", seed: int = 1
+    ) -> tuple[bytes, str] | None:
+        """Generate a bespoke product visual via open-source Pollinations FLUX when Gemini quota is unavailable."""
+        if os.environ.get("PYTEST_CURRENT_TEST") or self._http is None:
+            return None
+        dim_map = {
+            "16:9": (1280, 720),
+            "9:16": (720, 1280),
+            "4:5": (960, 1200),
+            "1:1": (1024, 1024),
+        }
+        w, h = dim_map.get(aspect_ratio, (1024, 1024))
+        clean_prompt = quote(prompt[:420], safe="")
+        url = (
+            f"https://image.pollinations.ai/prompt/{clean_prompt}"
+            f"?width={w}&height={h}&model=flux&seed={seed}&nologo=true"
+        )
+        try:
+            resp = await self._http.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=25.0,
+                follow_redirects=True,
+            )
+            ct = (resp.headers.get("content-type") or "").lower()
+            if resp.status_code == 200 and ct.startswith("image/") and len(resp.content) > 5000:
+                logger.info("Generated %d KB custom visual via open-source Pollinations FLUX", len(resp.content) // 1024)
+                return resp.content, ct.split(";")[0]
+        except Exception as exc:
+            logger.warning("Pollinations FLUX image generation skipped (%s)", exc)
         return None
 
     def _get_product_photo_url(
@@ -2130,11 +2174,16 @@ class CampaignCoordinator:
             img_result = await self._gemini_generate_image(
                 prompt_used, aspect_ratio=aspect, max_retries=2
             )
+            if img_result is None:
+                # Open-source FLUX fallback generates bespoke visuals for ANY arbitrary product
+                img_result = await self._pollinations_generate_image(
+                    prompt_used, aspect_ratio=aspect, seed=idx + 17
+                )
             used_ai = img_result is not None
 
             if img_result is None:
                 logger.warning(
-                    "Concept %d: Gemini image unavailable, fetching category-matched photo for '%s'",
+                    "Concept %d: AI image unavailable, fetching category-matched photo for '%s'",
                     idx + 1,
                     req.product_description[:50],
                 )
