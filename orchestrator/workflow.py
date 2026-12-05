@@ -47,6 +47,7 @@ from orchestrator.video_renderer import (
     VideoRenderSpec,
     build_directors_shot_list,
     render_campaign_video_mp4,
+    video_output_dimensions,
 )
 from shared.schemas import (
     AgentEvent,
@@ -2441,7 +2442,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 12,
+        fps: int = 24,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         req = campaign.request
@@ -2509,7 +2510,7 @@ class CampaignCoordinator:
         async with self._video_semaphore:
             await asyncio.to_thread(render_campaign_video_mp4, spec, out_path)
 
-        width, height = (270, 480) if aspect_ratio == "9:16" else (480, 270)
+        width, height = video_output_dimensions(aspect_ratio)
         beats_summary = " → ".join(f"{s['beat']} {s['name']}" for s in shot_list)
         vo_tag = f" · VO: {voice.upper()}" if enable_voiceover and voice != "none" else ""
         char_tag = f" · Host: {character_avatar.capitalize()}" if enable_character else ""
@@ -2549,7 +2550,7 @@ class CampaignCoordinator:
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "12"))
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "24"))
             valid_preset = (
                 preset
                 if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
@@ -2587,7 +2588,7 @@ class CampaignCoordinator:
         enable_character: bool = True,
         character_avatar: str = "maya",
         character_position: str = "pip_bottom_right",
-        fps: int = 12,
+        fps: int = 24,
         duration_sec: float = 8.0,
     ) -> VisualAsset:
         """Render a fresh on-demand MP4 cut for an existing campaign and persist it."""

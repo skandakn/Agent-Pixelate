@@ -59,6 +59,7 @@ describe("VideoStudioPlayer", () => {
 
     expect(screen.getByText(/(Three.js Product Stage|3D Product Stage) \+ Stickman Presenter/i)).toBeInTheDocument();
     expect(screen.getByText(/Yellow Coat Girl & Namaste Host/i)).toBeInTheDocument();
+    expect(screen.getByText(/720p HD · 24fps/i)).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByText("Rendering video...")).not.toBeInTheDocument();
     expect(document.querySelector("canvas")).toBeInTheDocument();

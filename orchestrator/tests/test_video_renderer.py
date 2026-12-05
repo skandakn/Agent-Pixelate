@@ -8,6 +8,7 @@ from orchestrator.video_renderer import (
     VideoRenderSpec,
     build_voiceover_script,
     build_voiceover_beats,
+    video_output_dimensions,
     resolve_edge_voice,
     synthesize_foley_sfx_wav,
     synthesize_voiceover_audio_bytes,
@@ -16,6 +17,7 @@ from orchestrator.video_renderer import (
     _draw_stickman_stage_presenter,
     _draw_youtube_ad_chrome_overlay,
     _load_font,
+    _wrap_text,
     solve_two_bone_ik,
 )
 
@@ -42,7 +44,27 @@ def test_video_render_spec_defaults_and_character_fields():
     assert spec.character_avatar == "maya"
     assert spec.character_position == "pip_bottom_right"
     assert spec.duration_sec == 8.0
-    assert spec.fps == 15
+    assert spec.fps == 24
+
+
+def test_video_exports_use_platform_ready_720p_dimensions():
+    assert video_output_dimensions("16:9") == (1280, 720)
+    assert video_output_dimensions("9:16") == (720, 1280)
+
+
+def test_wrapped_campaign_copy_truncates_with_ellipsis_instead_of_losing_tail():
+    draw = ImageDraw.Draw(Image.new("RGB", (320, 180)))
+    lines = _wrap_text(
+        draw,
+        "A lightweight UV-C bottle with temperature tracking and week-long battery life",
+        _load_font(20),
+        max_width=180,
+        max_lines=3,
+    )
+
+    assert len(lines) == 3
+    assert lines[-1].endswith("…")
+    assert len(lines[-1]) > 2
 
 
 def test_build_voiceover_script_and_beats():

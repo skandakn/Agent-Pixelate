@@ -135,7 +135,7 @@ class VideoRenderSpec:
     aspect_ratio: AspectRatio = "16:9"
     shot_style: ShotStyle = "obsidian_cinema"
     duration_sec: float = 8.0
-    fps: int = 15
+    fps: int = 24
     hero_image_paths: list[str] = field(default_factory=list)
     enable_voiceover: bool = True
     voice: str = "zira"
@@ -143,6 +143,11 @@ class VideoRenderSpec:
     enable_character: bool = True
     character_avatar: str = "maya"
     character_position: str = "pip_bottom_right"
+
+
+def video_output_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
+    """Return the studio export canvas size for landscape or vertical social video."""
+    return (720, 1280) if aspect_ratio == "9:16" else (1280, 720)
 
 
 # ---------------------------------------------------------------------------
@@ -383,7 +388,7 @@ def _wrap_text(
         return []
     lines: list[str] = []
     current = words[0]
-    for word in words[1:]:
+    for word_index, word in enumerate(words[1:], start=1):
         trial = f"{current} {word}"
         bbox = draw.textbbox((0, 0), trial, font=font)
         if (bbox[2] - bbox[0]) <= max_width:
@@ -392,6 +397,18 @@ def _wrap_text(
             lines.append(current)
             current = word
             if len(lines) >= max_lines - 1:
+                # Preserve the rest of long campaign copy in a readable, bounded
+                # final line instead of dropping everything after one short word.
+                remaining = " ".join(words[word_index:])
+                while remaining:
+                    candidate = f"{remaining}…"
+                    bbox = draw.textbbox((0, 0), candidate, font=font)
+                    if (bbox[2] - bbox[0]) <= max_width:
+                        current = candidate
+                        break
+                    remaining = remaining.rsplit(" ", 1)[0] if " " in remaining else remaining[:-1]
+                if not remaining:
+                    current = "…"
                 break
     lines.append(current)
     return lines[:max_lines]
@@ -1557,11 +1574,12 @@ def _draw_floating_cinematic_motes(
 ) -> None:
     """Render moving dust/bokeh motes with multi-plane parallax depth."""
     w, h = canvas.size
+    design_scale = h / (480 if h > w else 270)
     overlay = ImageDraw.Draw(canvas, "RGBA")
     for m in motes:
         px = ((m["x"] + m["vx"] * t + (cam_x / w) * m["depth"]) % 1.0) * w
         py = ((m["y"] + m["vy"] * t + (cam_y / h) * m["depth"]) % 1.0) * h
-        r = m["radius"] * m["depth"]
+        r = m["radius"] * m["depth"] * design_scale
         flicker = 0.75 + 0.25 * math.sin(t * 3.2 + m["x"] * 12.0)
         a = int(m["alpha"] * 255 * flicker)
         overlay.ellipse(
@@ -1636,6 +1654,7 @@ def _draw_cinematic_subtitles(
     """Lower-third synced subtitle caption plate (openshorts & vox-director)."""
     if alpha <= 4 or not text:
         return
+    design_scale = height / (480 if height > width else 270)
     cleaned = text.strip()
     if len(cleaned) > 85:
         cleaned = cleaned[:82] + "..."
@@ -1643,16 +1662,16 @@ def _draw_cinematic_subtitles(
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
     sub_x = (width - tw) // 2
-    sub_y = height - pad - 44
-    pill_pad_x = 18
-    pill_pad_y = 6
+    sub_y = height - pad - round(44 * design_scale)
+    pill_pad_x = round(18 * design_scale)
+    pill_pad_y = round(6 * design_scale)
 
     overlay.rounded_rectangle(
         (sub_x - pill_pad_x, sub_y - pill_pad_y, sub_x + tw + pill_pad_x, sub_y + th + pill_pad_y),
-        radius=8,
+        radius=round(8 * design_scale),
         fill=(0, 0, 0, int(alpha * 0.70)) if not is_light_ground else (255, 255, 255, int(alpha * 0.88)),
         outline=(255, 255, 255, int(alpha * 0.28)) if not is_light_ground else (24, 24, 27, int(alpha * 0.28)),
-        width=1,
+        width=max(1, round(design_scale)),
     )
     overlay.text((sub_x, sub_y), cleaned, font=font, fill=(*text_rgb, alpha))
 
@@ -1669,24 +1688,27 @@ def _draw_camera_gate_telemetry(
     is_light_ground: bool,
 ) -> None:
     """Cinematic film gate brackets ⌜ ⌝ ⌞ ⌟ & lens telemetry (video-shotcraft / visual-skills)."""
-    bracket_len = 16
+    design_scale = height / (480 if height > width else 270)
+    bracket_len = round(16 * design_scale)
+    inset = round(8 * design_scale)
     col = (*accent_rgb, 140) if not is_light_ground else (24, 24, 27, 130)
 
-    x0, y0 = pad + 8, pad + 8
-    x1, y1 = width - pad - 8, height - pad - 8
+    x0, y0 = pad + inset, pad + inset
+    x1, y1 = width - pad - inset, height - pad - inset
+    line_width = max(1, round(2 * design_scale))
 
     # Top-Left ⌜
-    overlay.line((x0, y0, x0 + bracket_len, y0), fill=col, width=2)
-    overlay.line((x0, y0, x0, y0 + bracket_len), fill=col, width=2)
+    overlay.line((x0, y0, x0 + bracket_len, y0), fill=col, width=line_width)
+    overlay.line((x0, y0, x0, y0 + bracket_len), fill=col, width=line_width)
     # Top-Right ⌝
-    overlay.line((x1, y0, x1 - bracket_len, y0), fill=col, width=2)
-    overlay.line((x1, y0, x1, y0 + bracket_len), fill=col, width=2)
+    overlay.line((x1, y0, x1 - bracket_len, y0), fill=col, width=line_width)
+    overlay.line((x1, y0, x1, y0 + bracket_len), fill=col, width=line_width)
     # Bottom-Left ⌞
-    overlay.line((x0, y1, x0 + bracket_len, y1), fill=col, width=2)
-    overlay.line((x0, y1, x0, y1 - bracket_len), fill=col, width=2)
+    overlay.line((x0, y1, x0 + bracket_len, y1), fill=col, width=line_width)
+    overlay.line((x0, y1, x0, y1 - bracket_len), fill=col, width=line_width)
     # Bottom-Right ⌟
-    overlay.line((x1, y1, x1 - bracket_len, y1), fill=col, width=2)
-    overlay.line((x1, y1, x1, y1 - bracket_len), fill=col, width=2)
+    overlay.line((x1, y1, x1 - bracket_len, y1), fill=col, width=line_width)
+    overlay.line((x1, y1, x1, y1 - bracket_len), fill=col, width=line_width)
 
 
 def _get_rounded_mask(w: int, h: int, radius: int) -> Image.Image:
@@ -1830,20 +1852,21 @@ def _draw_character_host_overlay(
     is_vertical: bool,
 ) -> None:
     """Render procedural animated character host avatar badge cleanly above subtitles."""
+    design_scale = height / (480 if is_vertical else 270)
     card_w = min(width - 2 * pad, max(214, int(width * 0.42))) if is_vertical else max(246, int(width * 0.26))
-    card_h = 70 if is_vertical else 78
-    cx0 = width - pad - card_w - 8
-    cy0 = height - pad - card_h - 86
+    card_h = round((70 if is_vertical else 78) * design_scale)
+    cx0 = width - pad - card_w - round(8 * design_scale)
+    cy0 = height - pad - card_h - round(86 * design_scale)
     cx1 = cx0 + card_w
     cy1 = cy0 + card_h
 
     # Card backdrop & accent border
     overlay.rounded_rectangle(
         (cx0, cy0, cx1, cy1),
-        radius=10,
+        radius=round(10 * design_scale),
         fill=(10, 13, 20, 224),
         outline=(*accent_rgb, 200),
-        width=2,
+        width=max(1, round(2 * design_scale)),
     )
 
     # Avatar Head Coordinates
@@ -2197,7 +2220,12 @@ def _prepare_layout(
     pad: int,
 ) -> PrecomputedLayout:
     is_vertical = height > width
-    text_max_w = (width - 2 * pad - 68) if is_vertical else int(width * 0.50)
+    design_scale = height / (480 if is_vertical else 270)
+    text_max_w = (
+        width - 2 * pad - round(68 * design_scale)
+        if is_vertical
+        else int(width * (0.50 if design_scale < 1.5 else 0.44))
+    )
     display_font = fonts["display"]
     body_font = fonts["body"]
     subdisplay_font = fonts["subdisplay"]
@@ -2210,7 +2238,7 @@ def _prepare_layout(
     hook_lines = _wrap_text(d, spec.hook.upper(), display_font, text_max_w, max_lines=3)
     sub_lines = _wrap_text(d, f"Introducing {spec.brand_name}.", body_font, text_max_w, max_lines=2)
     b2_brand_lines = _wrap_text(d, spec.brand_name, display_font, text_max_w, max_lines=2)
-    desc_lines = _wrap_text(d, spec.description[:155], body_font, text_max_w, max_lines=3)
+    desc_lines = _wrap_text(d, spec.description[:155], body_font, text_max_w, max_lines=3 if is_vertical else 4)
     aud_lines = _wrap_text(d, f"Crafted for {spec.target_audience}", subdisplay_font, text_max_w, max_lines=3)
     b4_brand_lines = _wrap_text(d, spec.brand_name.upper(), display_font, width - 2 * pad - 60, max_lines=2)
 
@@ -2224,12 +2252,12 @@ def _prepare_layout(
 
     cta_txt = f"{spec.cta_label.upper()}  →"
     cb = d.textbbox((0, 0), cta_txt, font=mono_sm)
-    cta_width = (cb[2] - cb[0]) + 52
-    cta_height = 44
+    cta_width = (cb[2] - cb[0]) + round(52 * design_scale)
+    cta_height = round(44 * design_scale)
 
     b1_pill_txt = f"01 // {spec.brand_tone.upper()} LAUNCH"
     pb = d.textbbox((0, 0), b1_pill_txt, font=mono_xs)
-    b1_pill_w = (pb[2] - pb[0]) + 28
+    b1_pill_w = (pb[2] - pb[0]) + round(28 * design_scale)
 
     bh_box = d.textbbox((0, 0), spec.brand_name.upper()[:28], font=mono_sm)
     brand_header_w = bh_box[2] - bh_box[0]
@@ -2284,6 +2312,8 @@ def _render_frame(
 ) -> bytes:
     """Render one frame of the continuous motion-graphics studio world."""
     is_vertical = height > width
+    design_scale = height / (480 if is_vertical else 270)
+    typography_scale = min(design_scale, 1.45)
     progress = _clamp01(t / duration)
 
     img = base_canvas.copy()
@@ -2352,17 +2382,18 @@ def _render_frame(
                 is_light_ground=is_light_ground,
             )
 
-    top_bar_y = pad + 44
+    top_bar_y = pad + round(44 * design_scale)
     overlay.line((pad, top_bar_y, width - pad, top_bar_y), fill=divider_col, width=1)
 
     # Top-left live indicator + Brand
-    dot_r = 4
+    dot_r = max(2, round(4 * design_scale))
     overlay.ellipse(
-        (pad + 18 - dot_r, pad + 22 - dot_r, pad + 18 + dot_r, pad + 22 + dot_r),
+        (pad + round(18 * design_scale) - dot_r, pad + round(22 * design_scale) - dot_r,
+         pad + round(18 * design_scale) + dot_r, pad + round(22 * design_scale) + dot_r),
         fill=(*accent_rgb, 245),
     )
     overlay.text(
-        (pad + 32, pad + 14),
+        (pad + round(32 * design_scale), pad + round(14 * design_scale)),
         spec.brand_name.upper()[:28],
         font=fonts["mono_sm"],
         fill=(*text_rgb, 235),
@@ -2377,13 +2408,16 @@ def _render_frame(
             else "ZIRA"
         )
         vo_txt = f"VO // {vo_target}"
-        vo_x = pad + 32 + layout.brand_header_w + 16
-        if vo_x < width - pad - 210:
-            overlay.text((vo_x, pad + 16), vo_txt, font=fonts["mono_xs"], fill=(*primary_rgb, 220))
+        vo_x = pad + round(32 * design_scale) + layout.brand_header_w + round(16 * design_scale)
+        if vo_x < width - pad - round(210 * design_scale):
+            overlay.text((vo_x, pad + round(16 * design_scale)), vo_txt, font=fonts["mono_xs"], fill=(*primary_rgb, 220))
             for eq_i in range(3):
-                eq_h = 2 + int(6 * abs(math.sin(t * 7.5 + eq_i * 1.3)))
+                eq_h = round((2 + 6 * abs(math.sin(t * 7.5 + eq_i * 1.3))) * design_scale)
                 overlay.rectangle(
-                    (vo_x + 64 + eq_i * 4, pad + 25 - eq_h, vo_x + 64 + eq_i * 4 + 2, pad + 25),
+                    (vo_x + round(64 * design_scale) + eq_i * round(4 * design_scale),
+                     pad + round(25 * design_scale) - eq_h,
+                     vo_x + round(64 * design_scale) + eq_i * round(4 * design_scale) + max(1, round(2 * design_scale)),
+                     pad + round(25 * design_scale)),
                     fill=(*accent_rgb, 230),
                 )
 
@@ -2392,7 +2426,7 @@ def _render_frame(
     tc_text = f"00:{int(t):02d}:{int((t % 1.0) * spec.fps):02d}  //  {style_label}"
     tc_bbox = overlay.textbbox((0, 0), tc_text, font=fonts["mono_xs"])
     overlay.text(
-        (width - pad - 18 - (tc_bbox[2] - tc_bbox[0]), pad + 16),
+        (width - pad - round(18 * design_scale) - (tc_bbox[2] - tc_bbox[0]), pad + round(16 * design_scale)),
         tc_text,
         font=fonts["mono_xs"],
         fill=(*accent_rgb, 225) if not is_light_ground else (24, 24, 27, 185),
@@ -2495,8 +2529,8 @@ def _render_frame(
 
     # 4. Four Continuous Dramaturgy Beats with Masked Baseline Typography Reveals
     text_x = pad + 34
-    text_base_y = int(height * 0.58) if is_vertical else int(height * 0.30)
-    display_lh = 52 if not is_vertical else 44
+    text_base_y = int(height * 0.56) if is_vertical else int(height * 0.38)
+    display_lh = round((44 if is_vertical else 52) * typography_scale)
     vox_hl = (250, 204, 21) if spec.shot_style == "vox_collage" else None
 
     if t < b1:
@@ -2511,13 +2545,13 @@ def _render_frame(
         pill_txt = layout.b1_pill_txt
         pw = layout.b1_pill_w
         overlay.rounded_rectangle(
-            (text_x, text_base_y - 44, text_x + pw, text_base_y - 18),
-            radius=6 if spec.shot_style in ("vox_collage", "ink_press") else 13,
+            (text_x, text_base_y - round(44 * design_scale), text_x + pw, text_base_y - round(18 * design_scale)),
+            radius=round((6 if spec.shot_style in ("vox_collage", "ink_press") else 13) * design_scale),
             fill=(*primary_rgb, int(55 * fade_out)) if not is_light_ground else (24, 24, 27, int(235 * fade_out)),
             outline=(*primary_rgb, int(170 * fade_out)),
         )
         overlay.text(
-            (text_x + 14, text_base_y - 38),
+            (text_x + round(14 * design_scale), text_base_y - round(38 * design_scale)),
             pill_txt,
             font=fonts["mono_xs"],
             fill=(*text_rgb, alpha) if not is_light_ground else (255, 255, 255, alpha),
@@ -2537,10 +2571,10 @@ def _render_frame(
             highlight_bg=vox_hl,
         )
         overlay = ImageDraw.Draw(img, "RGBA")
-        sub_y = text_base_y + len(lines) * display_lh + 14
+        sub_y = text_base_y + len(lines) * display_lh + round(14 * typography_scale)
         sub_lines = layout.sub_lines
         for idx_s, sline in enumerate(sub_lines):
-            overlay.text((text_x, sub_y + idx_s * 26), sline, font=fonts["body"], fill=(*muted_rgb, int(alpha * 0.92)))
+            overlay.text((text_x, sub_y + idx_s * round(24 * typography_scale)), sline, font=fonts["body"], fill=(*muted_rgb, int(alpha * 0.92)))
 
     elif t < b2:
         # BEAT 2: Visual Proof & Differentiator
@@ -2551,7 +2585,7 @@ def _render_frame(
         alpha = int(255 * e * fade_out)
 
         overlay.text(
-            (text_x, text_base_y - 34),
+            (text_x, text_base_y - round(34 * design_scale)),
             layout.b2_pill_txt,
             font=fonts["mono_sm"],
             fill=(*accent_rgb, alpha) if not is_light_ground else (*primary_rgb, alpha),
@@ -2570,10 +2604,10 @@ def _render_frame(
             highlight_bg=vox_hl,
         )
         overlay = ImageDraw.Draw(img, "RGBA")
-        desc_y = text_base_y + len(lines) * display_lh + 14
+        desc_y = text_base_y + len(lines) * display_lh + round(14 * typography_scale)
         desc_lines = layout.desc_lines
         for idx_d, dline in enumerate(desc_lines):
-            overlay.text((text_x, desc_y + idx_d * 27), dline, font=fonts["body"], fill=(*muted_rgb, int(alpha * 0.94)))
+            overlay.text((text_x, desc_y + idx_d * round(24 * typography_scale)), dline, font=fonts["body"], fill=(*muted_rgb, int(alpha * 0.94)))
 
     elif t < b3:
         # BEAT 3: Audience & Brand Palette System
@@ -2582,10 +2616,10 @@ def _render_frame(
         e = ease_soft_land(local_t / (seg * 0.28))
         fade_out = 1.0 - _clamp01((local_t - (seg - 0.28)) / 0.28)
         alpha = int(255 * e * fade_out)
-        x_shift = int((1.0 - e) * -28)
+        x_shift = int((1.0 - e) * -28 * design_scale)
 
         overlay.text(
-            (text_x + x_shift, text_base_y - 34),
+            (text_x + x_shift, text_base_y - round(34 * design_scale)),
             layout.b3_pill_txt,
             font=fonts["mono_sm"],
             fill=(*primary_rgb, alpha),
@@ -2596,7 +2630,7 @@ def _render_frame(
             x=text_x + x_shift,
             y=text_base_y,
             lines=aud_lines,
-            line_height=42,
+            line_height=round(42 * typography_scale),
             font=fonts["subdisplay"],
             colors=[text_rgb, text_rgb, text_rgb],
             reveal=e,
@@ -2606,22 +2640,24 @@ def _render_frame(
         overlay = ImageDraw.Draw(img, "RGBA")
 
         # Staggered animated brand swatch rail
-        sw_y = text_base_y + len(aud_lines) * 42 + 24
+        sw_y = text_base_y + len(aud_lines) * round(42 * typography_scale) + round(24 * design_scale)
         for idx_c, hx in enumerate(spec.palette[:5]):
             sw_e = ease_snap_settle((local_t - idx_c * 0.08) / 0.35)
             sw_a = int(alpha * _clamp01(sw_e))
             sw_rgb = _hex_to_rgb(hx, primary_rgb)
-            sx = text_x + x_shift + idx_c * 48
+            swatch_size = round(36 * design_scale)
+            sx = text_x + x_shift + idx_c * round(48 * design_scale)
             overlay.rounded_rectangle(
-                (sx, sw_y + int((1.0 - _clamp01(sw_e)) * 12), sx + 36, sw_y + 36 + int((1.0 - _clamp01(sw_e)) * 12)),
-                radius=8 if spec.shot_style != "ink_press" else 2,
+                (sx, sw_y + int((1.0 - _clamp01(sw_e)) * 12 * design_scale),
+                 sx + swatch_size, sw_y + swatch_size + int((1.0 - _clamp01(sw_e)) * 12 * design_scale)),
+                radius=round((8 if spec.shot_style != "ink_press" else 2) * design_scale),
                 fill=(*sw_rgb, sw_a),
                 outline=(*text_rgb, int(110 * fade_out)),
             )
 
         plat_str = " · ".join(p.replace("_", " ").upper() for p in spec.platforms)
         overlay.text(
-            (text_x + x_shift, sw_y + 50),
+            (text_x + x_shift, sw_y + round(50 * design_scale)),
             plat_str,
             font=fonts["mono_xs"],
             fill=(*accent_rgb, int(alpha * 0.92)) if not is_light_ground else (*muted_rgb, alpha),
@@ -2632,7 +2668,7 @@ def _render_frame(
         local_t = t - b3
         e = ease_soft_land(local_t / 0.65)
         alpha = int(255 * e)
-        y_shift = int((1.0 - e) * 20)
+        y_shift = int((1.0 - e) * 20 * design_scale)
 
         center_x = width // 2
         lock_y = int(height * (0.52 if is_vertical else 0.36)) + y_shift
@@ -2647,7 +2683,7 @@ def _render_frame(
                 fill=(*text_rgb, alpha),
             )
 
-        tag_y = lock_y + len(b_lines) * display_lh + 12
+        tag_y = lock_y + len(b_lines) * display_lh + round(12 * typography_scale)
         tag_text = spec.tagline[:78]
         overlay.text(
             (center_x - layout.tag_width // 2, tag_y),
@@ -2657,20 +2693,20 @@ def _render_frame(
         )
 
         # Pulsing CTA Button Pill
-        cta_y = tag_y + 48
+        cta_y = tag_y + round(48 * typography_scale)
         cta_txt = layout.cta_txt
         cw = layout.cta_width
         ch = layout.cta_height
         btn_col = (24, 24, 27) if is_light_ground else _blend(primary_rgb, accent_rgb, 0.35 + 0.25 * beat_pulse)
         overlay.rounded_rectangle(
             (center_x - cw // 2, cta_y, center_x + cw // 2, cta_y + ch),
-            radius=6 if spec.shot_style in ("vox_collage", "ink_press") else 14,
+            radius=round((6 if spec.shot_style in ("vox_collage", "ink_press") else 14) * design_scale),
             fill=(*btn_col, alpha),
             outline=(*accent_rgb, int(180 * e)),
             width=2,
         )
         overlay.text(
-            (center_x - (cw - 52) // 2, cta_y + 13),
+            (center_x - (cw - round(52 * design_scale)) // 2, cta_y + round(13 * design_scale)),
             cta_txt,
             font=fonts["mono_sm"],
             fill=(255, 255, 255, alpha),
@@ -2722,11 +2758,11 @@ def _render_frame(
         if 0.0 <= dt_b <= 0.65:
             sw_p = dt_b / 0.65
             sx0 = int(-width * 0.25 + width * 1.5 * sw_p)
-            sw_a = int(75 * math.sin(sw_p * math.pi))
+            sw_a = int(48 * math.sin(sw_p * math.pi))
             overlay.line(
-                [(sx0, 0), (sx0 - int(width * 0.22), height)],
+                [(sx0, 0), (sx0 - int(width * 0.14), height)],
                 fill=(*accent_rgb, sw_a),
-                width=max(14, int(width * 0.045)),
+                width=max(round(14 * design_scale), int(width * 0.022)),
             )
 
     # 4c. Procedural Character Host Avatar + Articulated IK Stickman Stage Presenter
@@ -2787,8 +2823,9 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg binary not found on PATH; cannot encode MP4 video.")
 
-    # Fast demo profile: 480x270 / 270x480 at 12fps cuts frame work by about 55%.
-    width, height = (270, 480) if spec.aspect_ratio == "9:16" else (480, 270)
+    # Render at platform-ready 720p while keeping the single-pass encoder fast.
+    width, height = video_output_dimensions(spec.aspect_ratio)
+    design_scale = height / (480 if height > width else 270)
     total_frames = max(24, int(spec.duration_sec * spec.fps))
 
     palette = spec.palette if len(spec.palette) >= 3 else ["#09090B", "#8B5CF6", "#06B6D4", "#F8FAFC"]
@@ -2834,11 +2871,13 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         muted_rgb = (203, 213, 225)
 
     fonts = {
-        "display": _load_font(44 if width > height else 38, bold=True),
-        "subdisplay": _load_font(34 if width > height else 28, bold=True),
-        "body": _load_font(20 if width > height else 18, bold=False),
-        "mono_sm": _load_font(15, bold=True, mono=True),
-        "mono_xs": _load_font(13, bold=True, mono=True),
+        # Increase on-screen typography for HD, without scaling it so much that
+        # campaign copy collides or leaves the frame on long product briefs.
+        "display": _load_font(round((44 if width > height else 38) * min(design_scale, 1.45)), bold=True),
+        "subdisplay": _load_font(round((34 if width > height else 28) * min(design_scale, 1.45)), bold=True),
+        "body": _load_font(round((20 if width > height else 18) * min(design_scale, 1.45)), bold=False),
+        "mono_sm": _load_font(round(15 * min(design_scale, 1.45)), bold=True, mono=True),
+        "mono_xs": _load_font(round(13 * min(design_scale, 1.45)), bold=True, mono=True),
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2870,18 +2909,20 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             base_canvas = Image.new("RGBA", (width, height), (*bg_rgb, 255))
             base_draw = ImageDraw.Draw(base_canvas, "RGBA")
             if spec.shot_style == "vox_collage":
-                for gx in range(12, width, 18):
-                    for gy in range(12, height, 18):
-                        base_draw.ellipse((gx, gy, gx + 2, gy + 2), fill=(28, 25, 23, 18))
+                for gx in range(round(12 * design_scale), width, round(18 * design_scale)):
+                    for gy in range(round(12 * design_scale), height, round(18 * design_scale)):
+                        dot_size = max(2, round(2 * design_scale))
+                        base_draw.ellipse((gx, gy, gx + dot_size, gy + dot_size), fill=(28, 25, 23, 18))
             elif spec.shot_style == "ink_press":
-                for gx in range(0, width, 80):
+                for gx in range(0, width, round(80 * design_scale)):
                     base_draw.line((gx, 0, gx, height), fill=(24, 24, 27, 14), width=1)
-                for gy in range(0, height, 80):
+                for gy in range(0, height, round(80 * design_scale)):
                     base_draw.line((0, gy, width, gy), fill=(24, 24, 27, 14), width=1)
             else:
-                for gx in range(18, width, 36):
-                    for gy in range(18, height, 36):
-                        base_draw.rectangle((gx, gy, gx + 1, gy + 1), fill=(255, 255, 255, 22))
+                for gx in range(round(18 * design_scale), width, round(36 * design_scale)):
+                    for gy in range(round(18 * design_scale), height, round(36 * design_scale)):
+                        dot_size = max(1, round(design_scale))
+                        base_draw.rectangle((gx, gy, gx + dot_size, gy + dot_size), fill=(255, 255, 255, 22))
                 # Precomputed 3D perspective studio floor horizon grid (Three.js world echo in MP4)
                 horizon_y = int(height * 0.62)
                 vanish_x = int(width * 0.68)
@@ -2982,7 +3023,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-threads",
                 "0",
                 "-crf",
-                "20",
+                "18",
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",
@@ -3023,7 +3064,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "-threads",
                 "0",
                 "-crf",
-                "22",
+                "18",
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",

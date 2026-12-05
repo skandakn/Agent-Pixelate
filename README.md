@@ -165,7 +165,7 @@ sequenceDiagram
     Director->>API: Trigger Preset (`social_duo` / `ab_suite` / `16:9` / `9:16`)
     API->>Finch: Stage 1 · Load `video_production_automation` & choose tone-fit style/host/voice
     API->>Audio: Stage 2 · Pre-warm TTS (`edge-tts` circuit-breaker + SAPI/formant) & soundtrack 1x
-    API->>Pool: Stage 3 · Render `16:9`, `9:16`, & A/B variants in parallel at 20fps H.264
+    API->>Pool: Stage 3 · Render `16:9` 1280×720 and `9:16` 720×1280 cuts at 24fps H.264
     API->>A37: Stage 4 · Audit ISO BMFF `ftyp` headers, byte sizes, & audio streams
     API-->>Director: Stage 5 · Atomic store persistence + live BAND `video_pipeline_stage` WS events
 ```
@@ -202,6 +202,7 @@ sequenceDiagram
 
 ### 4. Automated 5-Stage Video Pipeline & 3D Stickman Studio
 - **1-Click Multi-Format Batch Engine (`/api/campaigns/{id}/video-pipeline`):** Produces **YouTube + Shorts Duo (`16:9` + `9:16`)**, **A/B 3-Cut Suite**, or single masters in parallel from a single brief.
+- **720p HD MP4 Exports:** Landscape cuts render at 1280×720 and Shorts at 720×1280, with 24fps motion and CRF 18 H.264 encoding.
 - **Three.js 3D World + 2-Bone IK Stickman Presenter:** Continuous GPU stage + articulated Stickman host (`maya`, `leo`, `aria`, `pixel`) synchronized to Web Audio lip-sync visemes and local `.webm` capture.
 - **Single-Pass Audio Mastering + Fast Fallback:** Synthesizes soundtrack, Foley SFX, and neural/SAPI voiceover once per batch with a circuit-broken Edge-TTS timeout (`VIDEO_PIPELINE_TTS_TIMEOUT_SEC`) and Agent37 MP4 container QA auditing (`ftyp` + stream probe).
 

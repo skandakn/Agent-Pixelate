@@ -56,7 +56,7 @@ const SHOT_RECIPES: {
     {
       id: "obsidian_cinema",
       label: "Obsidian Cinema",
-      curve: "softLand · 15fps",
+      curve: "softLand · 720p · 24fps",
       tag: "bang-motion",
     },
     {
@@ -104,7 +104,7 @@ const SHOT_RECIPES: {
     {
       id: "titanium_minimal",
       label: "Titanium Keynote",
-      curve: "specular · 15fps",
+      curve: "specular · 720p · 24fps",
       tag: "bang-motion",
     },
   ];
@@ -1067,7 +1067,7 @@ export function VideoStudioPlayer({
           </span>
           <span className="font-mono text-[11px] text-neutral-500">
             {isLiveBackend && campaignId
-              ? `${selectedRecipe.label} · 3D Three.js World · ${enableCharacter ? `Stickman Host ${selectedAvatar.toUpperCase()}` : "No Host"} · ${enableVoiceover ? "Voiceover ON" : "Muted"}`
+              ? `${selectedRecipe.label} · 720p HD · 24fps · 3D Three.js World · ${enableCharacter ? `Stickman Host ${selectedAvatar.toUpperCase()}` : "No Host"} · ${enableVoiceover ? "Voiceover ON" : "Muted"}`
               : "60fps Three.js 3D Stage + Stickman Explainer with WebM audio capture"}
           </span>
         </div>
