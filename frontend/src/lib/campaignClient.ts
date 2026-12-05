@@ -2296,7 +2296,7 @@ export async function runAutomatedVideoPipeline(
       character_avatar: options?.characterAvatar ?? "auto",
       character_position: options?.characterPosition ?? "pip_bottom_right",
       fps: 24,
-      duration_sec: 6.0,
+      duration_sec: 5.0,
     }),
   });
 

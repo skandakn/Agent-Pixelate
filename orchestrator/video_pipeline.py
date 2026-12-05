@@ -22,6 +22,7 @@ from orchestrator.video_renderer import (
     SHOT_STYLES,
     ShotStyle,
     VideoRenderSpec,
+    _render_worker_count,
     build_voiceover_script,
     inspect_mp4_artifact,
     prepare_shared_video_audio,
@@ -408,23 +409,27 @@ class AutomatedVideoPipelineRunner:
             s3.status = "running"
             s3_t0 = time.perf_counter()
 
+            # On constrained containers (1 vCPU), serialize cuts to avoid dual-ffmpeg CPU/RAM thrashing.
+            cut_semaphore = asyncio.Semaphore(max(1, min(len(plan.cuts), _render_worker_count())))
+
             async def _render_single(planned: PlannedCut) -> tuple[PlannedCut, VisualAsset, int]:
-                c_t0 = time.perf_counter()
-                asset = await self.render_asset_fn(
-                    campaign=campaign,
-                    palette=palette,
-                    aspect_ratio=planned.aspect_ratio,
-                    shot_style=planned.shot_style,
-                    enable_voiceover=req.enable_voiceover,
-                    voice=plan.voice,
-                    voiceover_script=plan.voiceover_script,
-                    enable_character=req.enable_character,
-                    character_avatar=plan.avatar,
-                    character_position=req.character_position,
-                    fps=req.fps,
-                    duration_sec=req.duration_sec,
-                )
-                return planned, asset, max(1, int((time.perf_counter() - c_t0) * 1000))
+                async with cut_semaphore:
+                    c_t0 = time.perf_counter()
+                    asset = await self.render_asset_fn(
+                        campaign=campaign,
+                        palette=palette,
+                        aspect_ratio=planned.aspect_ratio,
+                        shot_style=planned.shot_style,
+                        enable_voiceover=req.enable_voiceover,
+                        voice=plan.voice,
+                        voiceover_script=plan.voiceover_script,
+                        enable_character=req.enable_character,
+                        character_avatar=plan.avatar,
+                        character_position=req.character_position,
+                        fps=req.fps,
+                        duration_sec=req.duration_sec,
+                    )
+                    return planned, asset, max(1, int((time.perf_counter() - c_t0) * 1000))
 
             rendered_tuples = await asyncio.gather(*[_render_single(cut) for cut in plan.cuts])
             s3.duration_ms = max(1, int((time.perf_counter() - s3_t0) * 1000))

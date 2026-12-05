@@ -36,9 +36,11 @@ services:
       - key: VIDEO_PIPELINE_AUTO_PRESET
         value: social_duo
       - key: VIDEO_PIPELINE_DEFAULT_FPS
-        value: "24"
+        value: "15"
+      - key: VIDEO_PIPELINE_DEFAULT_DURATION_SEC
+        value: "5.0"
       - key: VIDEO_RENDER_SCALE
-        value: "0.75"
+        value: "0.5"
       - key: CORS_ORIGINS
         value: https://agent-pixelate.onrender.com
       - key: ORCHESTRATOR_PUBLIC_URL

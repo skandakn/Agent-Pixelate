@@ -151,12 +151,12 @@ def video_output_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
 
 
 def _video_render_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
-    """Choose a smaller working raster while preserving the exported 720p dimensions."""
+    """Choose a compact working raster while keeping 720p H.264 delivery fast."""
     output_width, output_height = video_output_dimensions(aspect_ratio)
     try:
-        scale = float(os.environ.get("VIDEO_RENDER_SCALE", "0.75"))
+        scale = float(os.environ.get("VIDEO_RENDER_SCALE", "0.5"))
     except (TypeError, ValueError):
-        scale = 0.75
+        scale = 0.5
     scale = max(0.5, min(1.0, scale))
 
     def even_scaled(value: int) -> int:
@@ -1196,9 +1196,10 @@ def _get_piper_voice() -> Any:
             return _PIPER_VOICE
         try:
             try:
-                from piper_tts import PiperVoice  # type: ignore[import-untyped]
+                import piper_tts.voice as piper_voice_mod  # type: ignore[import-untyped]
             except ImportError:
-                from piper import PiperVoice  # type: ignore[import-untyped]
+                import piper.voice as piper_voice_mod  # type: ignore[import-untyped]
+            PiperVoice = piper_voice_mod.PiperVoice
 
             candidate_dirs = [
                 Path(os.environ.get("PIPER_MODEL_DIR", "")) if os.environ.get("PIPER_MODEL_DIR") else None,
@@ -1221,10 +1222,27 @@ def _get_piper_voice() -> Any:
                 logger.info("Piper model is not installed; using the next available TTS engine")
                 return None
 
-            _PIPER_VOICE = PiperVoice.load(
-                str(model_dir / f"{model_name}.onnx"),
-                config_path=str(model_dir / f"{model_name}.onnx.json"),
-            )
+            onnx_path = model_dir / f"{model_name}.onnx"
+            cfg_path = model_dir / f"{model_name}.onnx.json"
+            try:
+                import json as _json
+                import onnxruntime as _ort  # type: ignore[import-untyped]
+
+                sess_opts = _ort.SessionOptions()
+                sess_opts.intra_op_num_threads = max(1, min(2, _render_worker_count()))
+                sess_opts.inter_op_num_threads = 1
+                config_dict = _json.loads(cfg_path.read_text(encoding="utf-8"))
+                _PIPER_VOICE = PiperVoice(
+                    config=piper_voice_mod.PiperConfig.from_dict(config_dict),
+                    session=_ort.InferenceSession(
+                        str(onnx_path),
+                        sess_options=sess_opts,
+                        providers=["CPUExecutionProvider"],
+                    ),
+                    espeak_data_dir=Path(piper_voice_mod.ESPEAK_DATA_DIR),
+                )
+            except Exception:
+                _PIPER_VOICE = PiperVoice.load(str(onnx_path), config_path=str(cfg_path))
             logger.info("Loaded Piper VITS neural female TTS engine from %s", model_dir)
             return _PIPER_VOICE
         except Exception as exc:
@@ -1371,10 +1389,12 @@ def _synthesize_voiceover_wav(
 
     # Prefer the pre-bundled female neural voice. A render must not wait on an external TTS request.
     is_male = resolve_voice_prosody(voice, brand_tone)[3]
-    # Fast self-hosted neural female voice: Piper VITS ONNX -> 44.1 kHz WAV.
+    # Fast self-hosted neural female voice: Piper VITS ONNX writes valid PCM WAV directly;
+    # ffmpeg normalizes its sample rate in the final mux pass without spawning an extra converter.
     piper_wav = _synthesize_piper_wav_bytes(clean_script, speed=1.0)
-    if piper_wav and _convert_audio_bytes_to_wav(piper_wav, ".wav", output_wav_path):
-        _VOICEOVER_CACHE[cache_key] = output_wav_path.read_bytes()
+    if piper_wav and len(piper_wav) > 1000:
+        output_wav_path.write_bytes(piper_wav)
+        _VOICEOVER_CACHE[cache_key] = piper_wav
         return True
 
     # Windows SAPI (Microsoft Zira / Microsoft David) via PowerShell.
@@ -1497,7 +1517,13 @@ def _make_glow_sprite(
     d = ImageDraw.Draw(sprite, "RGBA")
     pad = int(size * 0.24)
     d.ellipse((pad, pad, size - pad, size - pad), fill=(*color, alpha))
-    return sprite.filter(ImageFilter.GaussianBlur(radius=size * 0.16))
+    blurred = sprite.filter(ImageFilter.GaussianBlur(radius=size * 0.16))
+    bbox = blurred.getbbox()
+    if bbox:
+        # Keep the sprite centered while stripping empty edge alpha pixels.
+        margin = max(1, min(bbox[0], bbox[1], size - bbox[2], size - bbox[3]))
+        return blurred.crop((margin, margin, size - margin, size - margin))
+    return blurred
 
 
 def _make_vignette_overlay(width: int, height: int, strength: int = 125) -> Image.Image:
@@ -1818,6 +1844,54 @@ def _paste_ken_burns_hero_card(
     pad = 12 if shot_style == "vox_collage" else (6 if shot_style == "ink_press" else 4)
     framed_w = card_w + pad * 2
     framed_h = card_h + pad * 2
+    quantized_tilt = round(tilt_deg * 2.0) / 2.0
+
+    # Fast zero-intermediate-buffer path for straight / gently breathing cards:
+    # draws shadow & frame directly onto the destination canvas and pastes only the masked image.
+    if abs(quantized_tilt) <= 1.8:
+        card_x = int(cx - framed_w / 2)
+        card_y = int(cy - framed_h / 2)
+        cd = ImageDraw.Draw(canvas, "RGBA")
+        is_sharp = shot_style in ("vox_collage", "ink_press")
+        corner_outer = 0 if is_sharp else (18 if shot_style == "cyberpunk_neon" else (15 if shot_style == "golden_hour_film" else 21))
+        corner_inner = 0 if is_sharp else (14 if shot_style == "cyberpunk_neon" else (12 if shot_style == "golden_hour_film" else 18))
+
+        if is_sharp:
+            cd.rectangle((card_x + 4, card_y + 8, card_x + framed_w + 4, card_y + framed_h + 8), fill=(0, 0, 0, 76))
+        else:
+            cd.rounded_rectangle(
+                (card_x + 4, card_y + 8, card_x + framed_w + 4, card_y + framed_h + 8),
+                radius=corner_outer,
+                fill=(0, 0, 0, 82),
+            )
+
+        if shot_style == "vox_collage":
+            cd.rectangle((card_x, card_y, card_x + framed_w - 1, card_y + framed_h - 1), fill=(252, 249, 240, 255), outline=(28, 25, 23, 220), width=2)
+            canvas.paste(resized, (card_x + pad, card_y + pad))
+            tape_w = max(54, card_w // 4)
+            cd = ImageDraw.Draw(canvas, "RGBA")
+            cd.rectangle((int(cx) - tape_w // 2, card_y, int(cx) + tape_w // 2, card_y + 14), fill=(*accent_rgb, 215))
+        elif shot_style == "ink_press":
+            cd.rectangle((card_x, card_y, card_x + framed_w - 1, card_y + framed_h - 1), fill=(24, 24, 27, 255), outline=(24, 24, 27, 255), width=2)
+            canvas.paste(resized, (card_x + pad, card_y + pad))
+        else:
+            if shot_style == "cyberpunk_neon":
+                fill_col, outline_col = (10, 11, 16, 240), (0, 240, 255, 225)
+            elif shot_style == "golden_hour_film":
+                fill_col, outline_col = (24, 18, 12, 235), (245, 158, 11, 210)
+            else:
+                fill_col, outline_col = (16, 18, 28, 220), (*accent_rgb, 185)
+            cd.rounded_rectangle(
+                (card_x, card_y, card_x + framed_w - 1, card_y + framed_h - 1),
+                radius=corner_outer,
+                fill=fill_col,
+                outline=outline_col,
+                width=2,
+            )
+            mask = _get_rounded_mask(card_w, card_h, corner_inner)
+            canvas.paste(resized, (card_x + pad, card_y + pad), mask)
+        return
+
     card = Image.new("RGBA", (framed_w, framed_h), (0, 0, 0, 0))
     cd = ImageDraw.Draw(card, "RGBA")
 
@@ -1865,8 +1939,7 @@ def _paste_ken_burns_hero_card(
         )
         card.paste(resized, (pad, pad), mask)
 
-    if abs(tilt_deg) > 0.2:
-        card = card.rotate(tilt_deg, resample=Image.Resampling.BILINEAR, expand=True)
+    card = card.rotate(quantized_tilt, resample=Image.Resampling.BILINEAR, expand=True)
 
     # Soft drop shadow
     paste_x = int(cx - card.width / 2)
@@ -2325,6 +2398,108 @@ def _prepare_layout(
 # ---------------------------------------------------------------------------
 
 
+def _typography_scale(width: int, height: int, design_scale: float) -> float:
+    """Keep body/headline font proportions balanced across 0.5x-1.0x render rasters."""
+    return design_scale * 0.75 if min(width, height) >= 340 else design_scale
+
+
+def _voiceover_pill_x(
+    width: int,
+    pad: int,
+    design_scale: float,
+    layout: PrecomputedLayout,
+) -> int | None:
+    """Return top-bar x offset for the VO badge only when it clears the right-aligned timecode."""
+    vo_x = pad + round(32 * design_scale) + layout.brand_header_w + round(16 * design_scale)
+    if vo_x < width - pad - round(305 * design_scale):
+        return vo_x
+    return None
+
+
+def _draw_static_frame_chrome(
+    overlay: ImageDraw.ImageDraw,
+    *,
+    width: int,
+    height: int,
+    pad: int,
+    design_scale: float,
+    spec: VideoRenderSpec,
+    fonts: dict[str, ImageFont.FreeTypeFont | ImageFont.ImageFont],
+    layout: PrecomputedLayout,
+    primary_rgb: tuple[int, int, int],
+    accent_rgb: tuple[int, int, int],
+    text_rgb: tuple[int, int, int],
+    is_light_ground: bool,
+) -> None:
+    """Draw time-invariant frame borders, gate brackets, top brand pill, VO label, and timeline notches."""
+    border_col = (24, 24, 27, 65) if is_light_ground else (255, 255, 255, 34)
+    divider_col = (24, 24, 27, 38) if is_light_ground else (255, 255, 255, 24)
+
+    if spec.shot_style == "ink_press":
+        overlay.rectangle((pad, pad, width - pad, height - pad), outline=(24, 24, 27, 190), width=2)
+        for rx, ry in ((pad - 8, pad - 8), (width - pad + 8, pad - 8), (pad - 8, height - pad + 8), (width - pad + 8, height - pad + 8)):
+            overlay.line((rx - 6, ry, rx + 6, ry), fill=(24, 24, 27, 140), width=1)
+            overlay.line((rx, ry - 6, rx, ry + 6), fill=(24, 24, 27, 140), width=1)
+    else:
+        overlay.rounded_rectangle(
+            (pad, pad, width - pad, height - pad),
+            radius=20 if spec.shot_style != "vox_collage" else 6,
+            outline=border_col,
+            width=2 if spec.shot_style == "vox_collage" else 1,
+        )
+        if spec.shot_style in ("obsidian_cinema", "cyberpunk_neon", "golden_hour_film", "titanium_minimal", "luxury_editorial"):
+            _draw_camera_gate_telemetry(
+                overlay,
+                width=width,
+                height=height,
+                pad=pad,
+                font=fonts["mono_xs"],
+                accent_rgb=accent_rgb,
+                shot_style=spec.shot_style,
+                is_light_ground=is_light_ground,
+            )
+
+    top_bar_y = pad + round(44 * design_scale)
+    overlay.line((pad, top_bar_y, width - pad, top_bar_y), fill=divider_col, width=1)
+
+    dot_r = max(2, round(4 * design_scale))
+    overlay.ellipse(
+        (pad + round(18 * design_scale) - dot_r, pad + round(22 * design_scale) - dot_r,
+         pad + round(18 * design_scale) + dot_r, pad + round(22 * design_scale) + dot_r),
+        fill=(*accent_rgb, 245),
+    )
+    overlay.text(
+        (pad + round(32 * design_scale), pad + round(14 * design_scale)),
+        spec.brand_name.upper()[:28],
+        font=fonts["mono_sm"],
+        fill=(*text_rgb, 235),
+    )
+
+    if spec.enable_voiceover and spec.voice != "none":
+        vo_x = _voiceover_pill_x(width, pad, design_scale, layout)
+        if vo_x is not None:
+            vo_target = (
+                "DAVID"
+                if "david" in (spec.voice or "").lower()
+                or "male" in (spec.voice or "").lower()
+                else "ZIRA"
+            )
+            overlay.text((vo_x, pad + round(16 * design_scale)), f"VO // {vo_target}", font=fonts["mono_xs"], fill=(*primary_rgb, 220))
+
+    bar_y = height - pad - 14
+    bar_x0 = pad + 18
+    bar_x1 = width - pad - 18
+    bar_len = bar_x1 - bar_x0
+    overlay.rounded_rectangle(
+        (bar_x0, bar_y, bar_x1, bar_y + 4),
+        radius=2,
+        fill=(24, 24, 27, 36) if is_light_ground else (255, 255, 255, 32),
+    )
+    for frac in (0.25, 0.53, 0.78):
+        nx = bar_x0 + int(bar_len * frac)
+        overlay.rectangle((nx - 1, bar_y - 2, nx + 1, bar_y + 6), fill=(*text_rgb, 110))
+
+
 def _render_frame(
     *,
     t: float,
@@ -2337,7 +2512,7 @@ def _render_frame(
     base_canvas: Image.Image,
     glow_primary: Image.Image,
     glow_accent: Image.Image,
-    finishing_tile: Image.Image,
+    finishing_tile: Image.Image | None,
     hero_images: list[Image.Image],
     bg_rgb: tuple[int, int, int],
     primary_rgb: tuple[int, int, int],
@@ -2347,11 +2522,12 @@ def _render_frame(
     is_light_ground: bool,
     motes: list[dict[str, float]] | None = None,
     voiceover_beats: list[dict[str, str]] | None = None,
+    chrome_baked: bool = False,
 ) -> bytes:
     """Render one frame of the continuous motion-graphics studio world."""
     is_vertical = height > width
     design_scale = height / (480 if is_vertical else 270)
-    typography_scale = min(design_scale, 1.45)
+    typography_scale = _typography_scale(width, height, design_scale)
     progress = _clamp01(t / duration)
 
     img = base_canvas.copy()
@@ -2393,62 +2569,26 @@ def _render_frame(
 
     # 2. Architectural Frame, Registration Marks & Film Gate Telemetry
     pad = int(min(width, height) * 0.045)
-    border_col = (24, 24, 27, 65) if is_light_ground else (255, 255, 255, 34)
-    divider_col = (24, 24, 27, 38) if is_light_ground else (255, 255, 255, 24)
-
-    if spec.shot_style == "ink_press":
-        overlay.rectangle((pad, pad, width - pad, height - pad), outline=(24, 24, 27, 190), width=2)
-        for rx, ry in ((pad - 8, pad - 8), (width - pad + 8, pad - 8), (pad - 8, height - pad + 8), (width - pad + 8, height - pad + 8)):
-            overlay.line((rx - 6, ry, rx + 6, ry), fill=(24, 24, 27, 140), width=1)
-            overlay.line((rx, ry - 6, rx, ry + 6), fill=(24, 24, 27, 140), width=1)
-    else:
-        overlay.rounded_rectangle(
-            (pad, pad, width - pad, height - pad),
-            radius=20 if spec.shot_style != "vox_collage" else 6,
-            outline=border_col,
-            width=2 if spec.shot_style == "vox_collage" else 1,
+    if not chrome_baked:
+        _draw_static_frame_chrome(
+            overlay,
+            width=width,
+            height=height,
+            pad=pad,
+            design_scale=design_scale,
+            spec=spec,
+            fonts=fonts,
+            layout=layout,
+            primary_rgb=primary_rgb,
+            accent_rgb=accent_rgb,
+            text_rgb=text_rgb,
+            is_light_ground=is_light_ground,
         )
-        if spec.shot_style in ("obsidian_cinema", "cyberpunk_neon", "golden_hour_film", "titanium_minimal", "luxury_editorial"):
-            _draw_camera_gate_telemetry(
-                overlay,
-                width=width,
-                height=height,
-                pad=pad,
-                font=fonts["mono_xs"],
-                accent_rgb=accent_rgb,
-                shot_style=spec.shot_style,
-                is_light_ground=is_light_ground,
-            )
 
-    top_bar_y = pad + round(44 * design_scale)
-    overlay.line((pad, top_bar_y, width - pad, top_bar_y), fill=divider_col, width=1)
-
-    # Top-left live indicator + Brand
-    dot_r = max(2, round(4 * design_scale))
-    overlay.ellipse(
-        (pad + round(18 * design_scale) - dot_r, pad + round(22 * design_scale) - dot_r,
-         pad + round(18 * design_scale) + dot_r, pad + round(22 * design_scale) + dot_r),
-        fill=(*accent_rgb, 245),
-    )
-    overlay.text(
-        (pad + round(32 * design_scale), pad + round(14 * design_scale)),
-        spec.brand_name.upper()[:28],
-        font=fonts["mono_sm"],
-        fill=(*text_rgb, 235),
-    )
-
-    # Top live Voiceover Telemetry Pill
+    # Dynamic Voiceover Telemetry EQ bars
     if spec.enable_voiceover and spec.voice != "none":
-        vo_target = (
-            "DAVID"
-            if "david" in (spec.voice or "").lower()
-            or "male" in (spec.voice or "").lower()
-            else "ZIRA"
-        )
-        vo_txt = f"VO // {vo_target}"
-        vo_x = pad + round(32 * design_scale) + layout.brand_header_w + round(16 * design_scale)
-        if vo_x < width - pad - round(210 * design_scale):
-            overlay.text((vo_x, pad + round(16 * design_scale)), vo_txt, font=fonts["mono_xs"], fill=(*primary_rgb, 220))
+        vo_x = _voiceover_pill_x(width, pad, design_scale, layout)
+        if vo_x is not None:
             for eq_i in range(3):
                 eq_h = round((2 + 6 * abs(math.sin(t * 7.5 + eq_i * 1.3))) * design_scale)
                 overlay.rectangle(
@@ -2828,16 +2968,17 @@ def _render_frame(
             point_target=stickman_point_target,
         )
 
-    # 5. Bottom Progress Timeline Bar + Beat Notch Markers
+    # 5. Bottom Progress Timeline Bar
     bar_y = height - pad - 14
     bar_x0 = pad + 18
     bar_x1 = width - pad - 18
     bar_len = bar_x1 - bar_x0
-    overlay.rounded_rectangle(
-        (bar_x0, bar_y, bar_x1, bar_y + 4),
-        radius=2,
-        fill=(24, 24, 27, 36) if is_light_ground else (255, 255, 255, 32),
-    )
+    if not chrome_baked:
+        overlay.rounded_rectangle(
+            (bar_x0, bar_y, bar_x1, bar_y + 4),
+            radius=2,
+            fill=(24, 24, 27, 36) if is_light_ground else (255, 255, 255, 32),
+        )
     fill_x1 = bar_x0 + int(bar_len * progress)
     if fill_x1 > bar_x0:
         overlay.rounded_rectangle(
@@ -2845,14 +2986,16 @@ def _render_frame(
             radius=2,
             fill=(*accent_rgb, 240) if not is_light_ground else (24, 24, 27, 230),
         )
-    for frac in (0.25, 0.53, 0.78):
-        nx = bar_x0 + int(bar_len * frac)
-        overlay.rectangle((nx - 1, bar_y - 2, nx + 1, bar_y + 6), fill=(*text_rgb, 110))
+    if not chrome_baked:
+        for frac in (0.25, 0.53, 0.78):
+            nx = bar_x0 + int(bar_len * frac)
+            overlay.rectangle((nx - 1, bar_y - 2, nx + 1, bar_y + 6), fill=(*text_rgb, 110))
 
-    # 6. Anti-Slop Cinematic Finish: Pre-composited Optical Vignette + Animated Film Grain
-    img.paste(finishing_tile, (0, 0), finishing_tile)
+    # Optional explicit finishing overlay for standalone callers; render_campaign_video_mp4 bakes vignette once.
+    if finishing_tile is not None:
+        img.paste(finishing_tile, (0, 0), finishing_tile)
 
-    return img.convert("RGB").tobytes()
+    return (img if img.mode == "RGB" else img.convert("RGB")).tobytes()
 
 
 def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
@@ -2912,12 +3055,12 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
         text_rgb = (248, 250, 252)
         muted_rgb = (203, 213, 225)
 
+    font_scale = _typography_scale(width, height, design_scale)
     fonts = {
-        # Increase on-screen typography for HD, without scaling it so much that
-        # campaign copy collides or leaves the frame on long product briefs.
-        "display": _load_font(round((44 if width > height else 38) * min(design_scale, 1.45)), bold=True),
-        "subdisplay": _load_font(round((34 if width > height else 28) * min(design_scale, 1.45)), bold=True),
-        "body": _load_font(round((20 if width > height else 18) * min(design_scale, 1.45)), bold=False),
+        # Keep typography crisp and proportionally bounded inside the safe frame across raster scales.
+        "display": _load_font(round((44 if width > height else 38) * font_scale), bold=True),
+        "subdisplay": _load_font(round((34 if width > height else 28) * font_scale), bold=True),
+        "body": _load_font(round((20 if width > height else 18) * font_scale), bold=False),
         "mono_sm": _load_font(round(15 * min(design_scale, 1.45)), bold=True, mono=True),
         "mono_xs": _load_font(round(13 * min(design_scale, 1.45)), bold=True, mono=True),
     }
@@ -2998,25 +3141,40 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 _GLOW_CACHE[a_key] = glow_accent
 
             vig_strength = 65 if is_light_ground else 135
-            f_key = (width, height, vig_strength)
-            finishing_tiles = _FINISHING_CACHE.get(f_key)
-            if finishing_tiles is None:
-                vignette = _make_vignette_overlay(width, height, strength=vig_strength)
-                grain_tiles = _make_film_grain_tiles(width, height, count=3)
-                finishing_tiles = []
-                for g in grain_tiles:
-                    f = vignette.copy()
-                    f.paste(g, (0, 0), g)
-                    finishing_tiles.append(f)
+            v_key = (width, height, vig_strength)
+            cached_vig = _FINISHING_CACHE.get(v_key)
+            if cached_vig is None:
+                cached_vig = [_make_vignette_overlay(width, height, strength=vig_strength)]
                 if len(_FINISHING_CACHE) > 12:
                     _FINISHING_CACHE.clear()
-                _FINISHING_CACHE[f_key] = finishing_tiles
+                _FINISHING_CACHE[v_key] = cached_vig
+            vignette = cached_vig[0]
 
             cinematic_motes = _make_floating_cinematic_motes(count=20)
             vo_beats = build_voiceover_beats(spec) if spec.enable_voiceover else []
 
             pad = int(min(width, height) * 0.045)
             layout = _prepare_layout(spec, fonts, width, height, pad)
+
+            # Convert to opaque RGB first so pasting RGBA vignette and drawing static translucent
+            # chrome composite cleanly without corrupting premultiplied/unpremultiplied alpha.
+            base_canvas_rgb = base_canvas.convert("RGB")
+            base_canvas_rgb.paste(vignette, (0, 0), vignette)
+            static_overlay = ImageDraw.Draw(base_canvas_rgb, "RGBA")
+            _draw_static_frame_chrome(
+                static_overlay,
+                width=width,
+                height=height,
+                pad=pad,
+                design_scale=design_scale,
+                spec=spec,
+                fonts=fonts,
+                layout=layout,
+                primary_rgb=primary_rgb,
+                accent_rgb=accent_rgb,
+                text_rgb=text_rgb,
+                is_light_ground=is_light_ground,
+            )
 
             card_target_w = int(width * (0.72 if height > width else 0.34))
             card_target_h = int(card_target_w * 0.7)
@@ -3025,30 +3183,36 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             sound_fut.result()
             has_voiceover = bool(vo_fut.result()) if vo_fut is not None else False
 
+        scale_args = (
+            ["-vf", f"scale={output_width}:{output_height}:flags=fast_bilinear"]
+            if (width, height) != (output_width, output_height)
+            else []
+        )
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-vcodec",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{width}x{height}",
+            "-r",
+            str(spec.fps),
+            "-i",
+            "-",
+            "-i",
+            str(wav_path),
+        ]
         if has_voiceover and vo_wav_path.exists() and vo_wav_path.stat().st_size > 1000:
-            cmd = [
-                ffmpeg_bin,
-                "-y",
-                "-loglevel",
-                "error",
-                "-f",
-                "rawvideo",
-                "-vcodec",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-s",
-                f"{width}x{height}",
-                "-r",
-                str(spec.fps),
-                "-i",
-                "-",
-                "-i",
-                str(wav_path),
+            cmd.extend([
                 "-i",
                 str(vo_wav_path),
-                "-vf",
-                f"scale={output_width}:{output_height}:flags=bicubic",
+                *scale_args,
                 "-filter_complex",
                 "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
                 "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
@@ -3058,70 +3222,32 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 "0:v",
                 "-map",
                 "[a]",
-                "-c:v",
-                "libx264",
-                "-preset",
-                "ultrafast",
-                "-tune",
-                "zerolatency",
-                "-threads",
-                str(workers),
-                "-crf",
-                "18",
-                "-pix_fmt",
-                "yuv420p",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "192k",
-                "-movflags",
-                "+faststart",
-                "-shortest",
-                str(output_path),
-            ]
+            ])
         else:
-            cmd = [
-                ffmpeg_bin,
-                "-y",
-                "-loglevel",
-                "error",
-                "-f",
-                "rawvideo",
-                "-vcodec",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-s",
-                f"{width}x{height}",
-                "-r",
-                str(spec.fps),
-                "-i",
-                "-",
-                "-i",
-                str(wav_path),
-                "-vf",
-                f"scale={output_width}:{output_height}:flags=bicubic",
-                "-c:v",
-                "libx264",
-                "-preset",
-                "ultrafast",
-                "-tune",
-                "zerolatency",
-                "-threads",
-                str(workers),
-                "-crf",
-                "18",
-                "-pix_fmt",
-                "yuv420p",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "160k",
-                "-movflags",
-                "+faststart",
-                "-shortest",
-                str(output_path),
-            ]
+            cmd.extend(scale_args)
+
+        cmd.extend([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "zerolatency",
+            "-threads",
+            str(workers),
+            "-crf",
+            "24",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-shortest",
+            str(output_path),
+        ])
 
         proc = subprocess.Popen(
             cmd,
@@ -3141,10 +3267,10 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 spec=spec,
                 fonts=fonts,
                 layout=layout,
-                base_canvas=base_canvas,
+                base_canvas=base_canvas_rgb,
                 glow_primary=glow_primary,
                 glow_accent=glow_accent,
-                finishing_tile=finishing_tiles[f_idx % len(finishing_tiles)],
+                finishing_tile=None,
                 hero_images=hero_images,
                 bg_rgb=bg_rgb,
                 primary_rgb=primary_rgb,
@@ -3154,6 +3280,7 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
                 is_light_ground=is_light_ground,
                 motes=cinematic_motes,
                 voiceover_beats=vo_beats,
+                chrome_baked=True,
             )
 
         try:

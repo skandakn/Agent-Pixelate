@@ -31,6 +31,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ORCHESTRATOR_PORT=8000 \
     PORT=8000 \
     PIPER_MODEL_DIR=/app/models/piper \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    ORT_INTRA_OP_NUM_THREADS=1 \
+    ORT_INTER_OP_NUM_THREADS=1 \
     AGENT37_RUNTIME=gvisor
 
 # Install ffmpeg, espeak-ng fallback TTS & DejaVu TrueType fonts for cinematic MP4 video rendering

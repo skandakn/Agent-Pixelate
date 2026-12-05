@@ -2628,7 +2628,9 @@ class CampaignCoordinator:
             campaign = await self.store.get_campaign(campaign_id)
             if campaign is None:
                 return
-            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "24"))
+            fps_default = int(os.environ.get("VIDEO_PIPELINE_DEFAULT_FPS", "15"))
+            duration_default = float(os.environ.get("VIDEO_PIPELINE_DEFAULT_DURATION_SEC", "5.0"))
+            duration_default = max(4.0, min(12.0, duration_default))
             valid_preset = (
                 preset
                 if preset in {"social_duo", "ab_suite", "youtube_master", "shorts_vertical"}
@@ -2643,6 +2645,7 @@ class CampaignCoordinator:
                 enable_character=True,
                 character_avatar="auto",
                 fps=min(30, max(12, fps_default)),
+                duration_sec=duration_default,
             )
             await self.run_video_pipeline(campaign_id, req)
         except asyncio.CancelledError:

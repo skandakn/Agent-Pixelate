@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import patch
 import sys
 import types
@@ -57,6 +58,10 @@ def test_video_exports_use_platform_ready_720p_dimensions():
 
 
 def test_fast_render_raster_scales_but_keeps_720p_export(monkeypatch):
+    monkeypatch.delenv("VIDEO_RENDER_SCALE", raising=False)
+    assert _video_render_dimensions("16:9") == (640, 360)
+    assert _video_render_dimensions("9:16") == (360, 640)
+
     monkeypatch.setenv("VIDEO_RENDER_SCALE", "0.75")
     assert _video_render_dimensions("16:9") == (960, 540)
     assert _video_render_dimensions("9:16") == (540, 960)
@@ -256,4 +261,82 @@ def test_threejs_stickman_explainer_skill_loads():
     skill = loader.load("threejs_stickman_explainer")
     assert skill.provider == "finchtech.ai"
     assert "solveTwoBoneIK" in skill.body_markdown
+
+
+def test_piper_voiceover_writes_wav_directly_without_ffmpeg_reencode(tmp_path: Path, monkeypatch):
+    from orchestrator.video_renderer import _VOICEOVER_CACHE, _synthesize_voiceover_wav
+
+    fake_wav = b"RIFF" + b"\x00" * 1200
+    monkeypatch.setattr("orchestrator.video_renderer._synthesize_piper_wav_bytes", lambda *args, **kwargs: fake_wav)
+    monkeypatch.setattr(
+        "orchestrator.video_renderer._convert_audio_bytes_to_wav",
+        lambda *args, **kwargs: pytest.fail("Direct PCM Piper WAV should not spawn ffmpeg converter"),
+    )
+    out_wav = tmp_path / "direct_piper.wav"
+    _VOICEOVER_CACHE.clear()
+    ok = _synthesize_voiceover_wav(
+        "Direct WAV write speed test.",
+        out_wav,
+        voice="maya",
+        brand_tone="Bold",
+        duration_sec=5.0,
+    )
+    assert ok is True
+    assert out_wav.read_bytes() == fake_wav
+
+
+def test_rgb_baked_frame_render_matches_dimensions_without_finishing_tile():
+    from orchestrator.video_renderer import (
+        _make_glow_sprite,
+        _prepare_layout,
+        _render_frame,
+    )
+
+    spec = VideoRenderSpec(
+        brand_name="Aether Pods Pro",
+        tagline="Neural audio for creators",
+        hook="Silence the city roar",
+        description="Ultra-low-latency AI earbuds.",
+        target_audience="Creators",
+        brand_tone="Bold",
+        cta_label="Shop Now",
+        platforms=["Instagram", "LinkedIn"],
+        palette=["#09090B", "#8B5CF6", "#06B6D4"],
+        shot_style="cyberpunk_neon",
+        duration_sec=5.0,
+        fps=15,
+    )
+    w, h = 640, 360
+    fonts = {
+        "display": _load_font(38, True),
+        "subdisplay": _load_font(28, True),
+        "body": _load_font(18),
+        "mono_sm": _load_font(15, True, True),
+        "mono_xs": _load_font(13, True, True),
+    }
+    pad = int(min(w, h) * 0.045)
+    layout = _prepare_layout(spec, fonts, w, h, pad)
+    rgb_base = Image.new("RGB", (w, h), (10, 11, 16))
+    raw = _render_frame(
+        t=1.2,
+        duration=5.0,
+        width=w,
+        height=h,
+        spec=spec,
+        fonts=fonts,
+        layout=layout,
+        base_canvas=rgb_base,
+        glow_primary=_make_glow_sprite(int(h * 1.15), (0, 240, 255), 125),
+        glow_accent=_make_glow_sprite(int(h * 1.0), (255, 0, 127), 95),
+        finishing_tile=None,
+        hero_images=[],
+        bg_rgb=(10, 11, 16),
+        primary_rgb=(0, 240, 255),
+        accent_rgb=(255, 0, 127),
+        text_rgb=(255, 255, 255),
+        muted_rgb=(148, 163, 184),
+        is_light_ground=False,
+        chrome_baked=True,
+    )
+    assert len(raw) == w * h * 3
 
