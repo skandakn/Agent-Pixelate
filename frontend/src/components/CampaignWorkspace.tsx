@@ -882,7 +882,14 @@ export function CampaignWorkspace() {
             onLaunch={() => handleLaunch()}
             onCancel={handleCancel}
           />
-          {shouldShowNamasteShowcase(status) && <NamasteModelShowcase />}
+          {shouldShowNamasteShowcase({
+            status,
+            videos,
+            videoPipelineRun,
+            isRunningVideoPipeline,
+            isRenderingCut,
+            videoRenderError,
+          }) && <NamasteModelShowcase />}
         </aside>
 
         {/* Mobile Slide-Over Drawer for Campaign Brief */}

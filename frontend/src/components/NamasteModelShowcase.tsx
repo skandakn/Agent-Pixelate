@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
-import type { CampaignStatus } from "@/types/campaign";
+import type {
+  CampaignStatus,
+  CampaignVideoAsset,
+  VideoPipelineRun,
+} from "@/types/campaign";
 
 export async function fetchNamasteModel(
   loader: GLTFLoader,
@@ -58,8 +62,46 @@ export function NamasteCraftingMarquee() {
   );
 }
 
-export function shouldShowNamasteShowcase(status: CampaignStatus): boolean {
-  return status !== "idle";
+export interface NamasteShowcaseVisibilityState {
+  status: CampaignStatus;
+  videos?: CampaignVideoAsset[];
+  videoPipelineRun?: VideoPipelineRun | null;
+  isRunningVideoPipeline?: boolean;
+  isRenderingCut?: boolean;
+  videoRenderError?: string | null;
+}
+
+/** Shows the 3D showcase while campaign or video rendering is in progress, then hides it once videos finish rendering. */
+export function shouldShowNamasteShowcase({
+  status,
+  videos = [],
+  videoPipelineRun = null,
+  isRunningVideoPipeline = false,
+  isRenderingCut = false,
+  videoRenderError = null,
+}: NamasteShowcaseVisibilityState): boolean {
+  if (status === "idle" || status === "error") {
+    return false;
+  }
+
+  if (status === "running" || status === "awaiting_approval") {
+    return true;
+  }
+
+  if (isRunningVideoPipeline || isRenderingCut || videoPipelineRun?.status === "running") {
+    return true;
+  }
+
+  if (
+    videoPipelineRun?.status === "completed" ||
+    videoPipelineRun?.status === "failed" ||
+    Boolean(videoRenderError)
+  ) {
+    return false;
+  }
+
+  const hasRenderedVideo = videos.some((video) => Boolean(video.videoUrl));
+  return !hasRenderedVideo;
 }
 
 export function removeEmbeddedLightsAndCameras(model: THREE.Group): void {

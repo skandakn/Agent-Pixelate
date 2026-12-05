@@ -122,11 +122,102 @@ describe("colorNamasteCharacter", () => {
 });
 
 describe("shouldShowNamasteShowcase", () => {
-  it("keeps the model hidden until a campaign is launched", () => {
-    expect(shouldShowNamasteShowcase("idle")).toBe(false);
-    expect(shouldShowNamasteShowcase("running")).toBe(true);
-    expect(shouldShowNamasteShowcase("awaiting_approval")).toBe(true);
-    expect(shouldShowNamasteShowcase("completed")).toBe(true);
+  it("keeps the model visible until campaign generation and video rendering complete", () => {
+    expect(shouldShowNamasteShowcase({ status: "idle" })).toBe(false);
+    expect(shouldShowNamasteShowcase({ status: "error" })).toBe(false);
+    expect(shouldShowNamasteShowcase({ status: "running" })).toBe(true);
+    expect(shouldShowNamasteShowcase({ status: "awaiting_approval" })).toBe(true);
+
+    // Campaign copy/posters done, waiting on async 5-stage MP4 video pipeline
+    expect(
+      shouldShowNamasteShowcase({ status: "completed", videos: [], videoPipelineRun: null }),
+    ).toBe(true);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [
+          {
+            id: "v1",
+            title: "Cut 1",
+            videoUrl: "https://example.com/v1.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "cut",
+          },
+        ],
+        videoPipelineRun: { status: "running" } as never,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [
+          {
+            id: "v1",
+            title: "Cut 1",
+            videoUrl: "https://example.com/v1.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "cut",
+          },
+        ],
+        isRenderingCut: true,
+      }),
+    ).toBe(true);
+
+    // Disappears once video rendering finishes (via pipeline completion or rendered MP4 asset)
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [
+          {
+            id: "v1",
+            title: "Cut 1",
+            videoUrl: "https://example.com/v1.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "cut",
+          },
+        ],
+        videoPipelineRun: { status: "completed" } as never,
+        isRunningVideoPipeline: false,
+        isRenderingCut: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [
+          {
+            id: "v1",
+            title: "Cut 1",
+            videoUrl: "https://example.com/v1.mp4",
+            aspectRatio: "16:9",
+            shotStyle: "obsidian_cinema",
+            durationSec: 8,
+            promptSummary: "cut",
+          },
+        ],
+        videoPipelineRun: null,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [],
+        videoPipelineRun: { status: "failed" } as never,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowNamasteShowcase({
+        status: "completed",
+        videos: [],
+        videoRenderError: "Render failed",
+      }),
+    ).toBe(false);
   });
 });
 
