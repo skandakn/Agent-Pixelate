@@ -906,7 +906,12 @@ export function CampaignWorkspace() {
             isRunningVideoPipeline,
             isRenderingCut,
             videoRenderError,
-          }) && <NamasteModelShowcase />}
+          }) && (
+            <NamasteModelShowcase
+              productName={brief.productName}
+              productDescription={brief.productDescription}
+            />
+          )}
         </aside>
 
         {/* Mobile Slide-Over Drawer for Campaign Brief */}

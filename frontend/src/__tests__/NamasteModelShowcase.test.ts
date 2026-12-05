@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NAMASTE_SHOWCASE_SECTION_CLASS,
   NamasteCraftingMarquee,
+  attachHeadphonesIfAudioCampaign,
   fetchNamasteModel,
   colorNamasteCharacter,
   removeEmbeddedLightsAndCameras,
   resolveNamasteScene,
   shouldShowNamasteShowcase,
+  shouldWearHeadphones,
 } from "@/components/NamasteModelShowcase";
 import type { GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three";
@@ -257,5 +259,23 @@ describe("NamasteCraftingMarquee", () => {
     expect(marqueeTrack?.textContent).toContain("Your campaign is being");
     expect(marqueeTrack?.textContent).toContain("crafted");
     expect(marqueeTrack?.textContent).not.toContain("Live 3D preview");
+  });
+});
+
+describe("attachHeadphonesIfAudioCampaign", () => {
+  it("attaches 3D headphones for Aether/audio campaigns and skips non-audio products", () => {
+    expect(shouldWearHeadphones("Aether Pods Pro", "AI noise-canceling earbuds")).toBe(true);
+    expect(shouldWearHeadphones("LumaDrop Hydro", "Smart UV-C water bottle")).toBe(false);
+
+    const model = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.7), new THREE.MeshStandardMaterial());
+    head.position.set(0, 3.2, -0.17);
+    model.add(head);
+
+    expect(attachHeadphonesIfAudioCampaign(model, "LumaDrop Hydro", "Water bottle")).toBe(false);
+    expect(model.getObjectByName("aether_headphones")).toBeUndefined();
+
+    expect(attachHeadphonesIfAudioCampaign(model, "Aether Headphones", "Studio headphones")).toBe(true);
+    expect(model.getObjectByName("aether_headphones")).toBeDefined();
   });
 });

@@ -151,11 +151,129 @@ export function colorNamasteCharacter(model: THREE.Group): void {
   sourceMaterials.forEach((material) => material.dispose());
 }
 
+export function shouldWearHeadphones(
+  productName?: string,
+  productDescription?: string,
+): boolean {
+  const combined = `${productName ?? ""} ${productDescription ?? ""}`;
+  return /\b(aether|headphones?|earbuds?|earphones?|audio|pods?)\b/i.test(combined);
+}
+
+/** Builds a procedural 3D over-ear headphones group sized for the character's head bounds. */
+export function createHeadphonesAccessory(headBounds: THREE.Box3): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "aether_headphones";
+
+  const headCenter = headBounds.getCenter(new THREE.Vector3());
+  const headSize = headBounds.getSize(new THREE.Vector3());
+  const halfSpan = Math.max(0.42, headSize.x * 0.54);
+  const earY = headBounds.min.y + headSize.y * 0.42;
+  const earZ = headCenter.z + 0.02;
+  const bandRadius = Math.max(halfSpan, headBounds.max.y - earY + 0.06);
+
+  const shellMat = new THREE.MeshStandardMaterial({
+    color: "#18181B",
+    roughness: 0.35,
+    metalness: 0.72,
+  });
+  const cushionMat = new THREE.MeshStandardMaterial({
+    color: "#27272A",
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: "#10B981",
+    emissive: "#059669",
+    emissiveIntensity: 0.55,
+    roughness: 0.3,
+    metalness: 0.4,
+  });
+
+  const band = new THREE.Mesh(
+    new THREE.TorusGeometry(bandRadius, 0.048, 12, 32, Math.PI),
+    shellMat,
+  );
+  band.position.set(headCenter.x, earY + 0.02, earZ);
+  group.add(band);
+
+  for (const side of [-1, 1] as const) {
+    const cupGroup = new THREE.Group();
+    cupGroup.position.set(headCenter.x + side * halfSpan, earY, earZ);
+
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.17, 0.1, 20),
+      shellMat,
+    );
+    cup.rotation.z = Math.PI / 2;
+    cupGroup.add(cup);
+
+    const cushion = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 0.05, 20),
+      cushionMat,
+    );
+    cushion.rotation.z = Math.PI / 2;
+    cushion.position.x = -side * 0.04;
+    cupGroup.add(cushion);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.125, 0.016, 8, 24),
+      accentMat,
+    );
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = side * 0.052;
+    cupGroup.add(ring);
+
+    group.add(cupGroup);
+  }
+
+  return group;
+}
+
+/** Attaches 3D headphones to the character model when the campaign is for an audio/Aether product. */
+export function attachHeadphonesIfAudioCampaign(
+  model: THREE.Group,
+  productName?: string,
+  productDescription?: string,
+): boolean {
+  if (!shouldWearHeadphones(productName, productDescription)) {
+    return false;
+  }
+
+  model.updateMatrixWorld(true);
+  const headBounds = new THREE.Box3();
+  model.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const nodeBounds = new THREE.Box3().setFromObject(node);
+    if (nodeBounds.getCenter(new THREE.Vector3()).y > 3.0) {
+      headBounds.union(nodeBounds);
+    }
+  });
+
+  if (headBounds.isEmpty()) {
+    headBounds.setFromCenterAndSize(
+      new THREE.Vector3(0, 3.22, -0.17),
+      new THREE.Vector3(0.86, 0.9, 0.77),
+    );
+  }
+
+  model.add(createHeadphonesAccessory(headBounds));
+  return true;
+}
+
+export interface NamasteModelShowcaseProps {
+  productName?: string;
+  productDescription?: string;
+}
+
 /** Interactive studio-only character showcase; it is not captured in exported videos. */
-export function NamasteModelShowcase() {
+export function NamasteModelShowcase({
+  productName,
+  productDescription,
+}: NamasteModelShowcaseProps = {}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const wearHeadphones = shouldWearHeadphones(productName, productDescription);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -221,6 +339,9 @@ export function NamasteModelShowcase() {
         }
         // Color using the source model's original coordinates before fitting it to the viewer.
         colorNamasteCharacter(model);
+        if (wearHeadphones) {
+          attachHeadphonesIfAudioCampaign(model, productName, productDescription);
+        }
         model.scale.setScalar(2.45 / size.y);
         const scaled = new THREE.Box3().setFromObject(model);
         const center = scaled.getCenter(new THREE.Vector3());
@@ -275,7 +396,7 @@ export function NamasteModelShowcase() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, wearHeadphones, productName, productDescription]);
 
   return (
     <section className={NAMASTE_SHOWCASE_SECTION_CLASS}>
