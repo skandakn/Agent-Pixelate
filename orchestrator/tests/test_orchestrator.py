@@ -49,6 +49,29 @@ def test_footwear_campaign_fallback_avoids_unrelated_nike_branding() -> None:
     assert "photo-1687511845973" in shoe_photo
 
 
+def test_health_liveness_does_not_wait_for_external_provider_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(settings=Settings(campaign_data_dir=str(tmp_path)))
+
+    async def provider_check_must_not_run() -> None:
+        raise AssertionError("liveness must not call external provider diagnostics")
+
+    monkeypatch.setattr(
+        app.state.coordinator.agent37, "health_report", provider_check_must_not_run
+    )
+    monkeypatch.setattr(
+        app.state.coordinator.lyzr_analyst, "health_check", provider_check_must_not_run
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert set(response.json()) == {"status", "service", "version", "timestamp"}
+
+
 def test_campaign_request_strict_validation() -> None:
     req = CampaignRequest.model_validate(_sample_request())
     assert req.platforms == ["instagram", "linkedin", "web_banner"]
@@ -70,11 +93,14 @@ def test_health_and_end_to_end_fallback_pipeline_with_websocket(tmp_path: Path) 
     app = create_app(settings=settings)
 
     with TestClient(app) as client:
-        # 1. Verify /health and registered Band identities
+        # 1. Verify the fast Render liveness probe and detailed provider diagnostics
         health_resp = client.get("/health")
         assert health_resp.status_code == 200
         health = health_resp.json()
         assert health["status"] == "ok"
+        diagnostics_resp = client.get("/health/diagnostics")
+        assert diagnostics_resp.status_code == 200
+        health = diagnostics_resp.json()
         assert health["band"]["transport"] == "local_fallback"
         assert "@visual_pixelate" in health["band"]["registered_agents"]
         assert "@copy_pixelate" in health["band"]["registered_agents"]
@@ -370,8 +396,8 @@ def test_five_sponsor_apis_lyzr_agent37_finch_adal_and_band(tmp_path: Path) -> N
     app = create_app(settings=settings)
 
     with TestClient(app) as client:
-        # 1. /health reports all 5 sponsor blocks
-        health = client.get("/health").json()
+        # 1. Detailed diagnostics retain all 5 sponsor blocks off the liveness path
+        health = client.get("/health/diagnostics").json()
         assert {"band", "adal", "finch", "lyzr", "agent37"} <= set(health.keys())
         assert health["finch"]["total_skills"] >= 9
         assert "lyzr_sdk_installed" in health["lyzr"]

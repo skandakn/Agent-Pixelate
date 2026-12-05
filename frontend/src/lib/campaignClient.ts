@@ -207,7 +207,7 @@ function resolveBackendEndpoints(): { apiBase: string; wsBase: string } {
  * Probe the orchestrator `/health` endpoint to wake cold-started containers
  * (e.g., Render) and discover active local backend ports during Next.js dev.
  */
-export async function pingOrchestratorHealth(): Promise<boolean> {
+export async function pingOrchestratorHealth(signal?: AbortSignal): Promise<boolean> {
   const { apiBase } = resolveBackendEndpoints();
   const candidates = [apiBase];
 
@@ -230,7 +230,10 @@ export async function pingOrchestratorHealth(): Promise<boolean> {
   }
 
   for (const candidate of candidates) {
+    if (signal?.aborted) return false;
     const controller = new AbortController();
+    const abortProbe = () => controller.abort();
+    signal?.addEventListener("abort", abortProbe, { once: true });
     const timeoutMs = candidate === apiBase ? 20000 : 1800;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -238,13 +241,15 @@ export async function pingOrchestratorHealth(): Promise<boolean> {
         method: "GET",
         signal: controller.signal,
       });
-      clearTimeout(timer);
       if (res.ok) {
         discoveredApiBase = candidate;
         return true;
       }
     } catch {
+      // A failed liveness check is non-fatal; campaign creation still retries below.
+    } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abortProbe);
     }
   }
   return false;
@@ -1021,7 +1026,8 @@ export function launchCampaignSession(
 
     const postGenerateWithRetry = async (): Promise<Response> => {
       let lastError: unknown = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      const maxAttempts = 6;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (cancelled) {
           throw new Error("Campaign launch cancelled.");
         }
@@ -1038,14 +1044,14 @@ export function launchCampaignSession(
           clearTimeout(timeout);
           if (
             (resp.status === 429 || resp.status === 502 || resp.status === 503 || resp.status === 504) &&
-            attempt < 2 &&
+            attempt < maxAttempts - 1 &&
             !cancelled
           ) {
             const retryAfterSec = Number(resp.headers?.get?.("retry-after") || "0");
             const delayMs =
               resp.status === 429
                 ? Math.min(6000, Math.max(1800, retryAfterSec > 0 ? retryAfterSec * 1000 : 2000 * (attempt + 1)))
-                : 1200;
+                : Math.min(12000, 1500 * 2 ** attempt);
             await new Promise((resolve) => setTimeout(resolve, delayMs));
             continue;
           }
@@ -1070,6 +1076,18 @@ export function launchCampaignSession(
     };
 
     try {
+      // Wake Render's sleeping instance before sending a state-changing request.
+      // A 503 from the platform gateway here would otherwise misclassify a cold
+      // start as a failed campaign and send the user into Mock Studio Mode.
+      const healthController = new AbortController();
+      currentAbortController = healthController;
+      await pingOrchestratorHealth(healthController.signal);
+      if (cancelled) return;
+      currentAbortController = null;
+      const readyEndpoints = resolveBackendEndpoints();
+      activeApiBase = readyEndpoints.apiBase;
+      activeWsBase = readyEndpoints.wsBase;
+
       const response = await postGenerateWithRetry();
 
       if (!response.ok) {
@@ -2296,7 +2314,7 @@ export async function runAutomatedVideoPipeline(
       character_avatar: options?.characterAvatar ?? "auto",
       character_position: options?.characterPosition ?? "pip_bottom_right",
       fps: 24,
-      duration_sec: 5.0,
+      duration_sec: 8.0,
     }),
   });
 

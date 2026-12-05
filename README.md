@@ -189,7 +189,8 @@ docker compose up --build
 
 - **Studio PWA:** `http://localhost:8000` (or `:3000` in separate dev mode)
 - **FastAPI Docs:** `http://localhost:8000/docs`
-- **Health Check:** `http://localhost:8000/health`
+- **Health Check:** `http://localhost:8000/health` (fast liveness probe)
+- **Provider Diagnostics:** `http://localhost:8000/health/diagnostics` (detailed checks)
 
 ### Option 2: Local Development (`uv` + `npm`)
 

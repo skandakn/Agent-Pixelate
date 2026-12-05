@@ -193,6 +193,11 @@ describe("campaignClient & Asset Builders", () => {
         json: async () => ({ status: "ok" }),
       })
       .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok" }),
+      })
+      .mockResolvedValueOnce({
         ok: false,
         status: 503,
         json: async () => ({ detail: "warming up" }),
@@ -226,7 +231,7 @@ describe("campaignClient & Asset Builders", () => {
       onError: () => {},
     });
 
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 2500));
     controller.cancel();
 
     expect(ids).toEqual(["camp_retry_ok"]);
@@ -338,6 +343,12 @@ describe("campaignClient & Asset Builders", () => {
     const mockFetch = vi
       .fn()
       .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
         new Response(JSON.stringify({ campaign_id: "camp_missing_after_restart" }), {
           status: 202,
           headers: { "content-type": "application/json" },
@@ -361,13 +372,13 @@ describe("campaignClient & Asset Builders", () => {
     });
 
     await vi.advanceTimersByTimeAsync(0);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5000);
     expect(errors).toEqual([
       "This campaign is no longer available on the server. Start a new campaign to continue.",
     ]);
     await vi.advanceTimersByTimeAsync(20000);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
 
     controller.cancel();
     vi.useRealTimers();
@@ -401,6 +412,11 @@ describe("campaignClient & Asset Builders", () => {
     const campaignIds: string[] = [];
     const mockFetch = vi
       .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok" }),
+      })
       .mockResolvedValueOnce({
         ok: false,
         status: 429,
