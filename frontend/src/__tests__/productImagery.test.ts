@@ -86,6 +86,13 @@ describe("productImagery & Commercial Poster Engine", () => {
     });
   });
 
+  it("keeps earbud campaign images focused on earbuds and their case", () => {
+    const options = getProductVisualOptions(DEMO_PRESETS[0].brief, "camp_earbuds");
+    expect(options).toHaveLength(4);
+    expect(options.every((option) => option.imageUrl.includes("photo-1590658268037"))).toBe(true);
+    expect(options.map((option) => option.description).join(" ")).not.toMatch(/portrait|person|model/i);
+  });
+
   it("uses an unbranded footwear image for custom shoe campaigns", () => {
     const shoeBrief: CampaignBrief = {
       productName: "Veloce Carbon Strider",

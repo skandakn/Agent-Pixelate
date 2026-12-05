@@ -49,6 +49,14 @@ def test_footwear_campaign_fallback_avoids_unrelated_nike_branding() -> None:
     assert "photo-1687511845973" in shoe_photo
 
 
+def test_earbud_campaign_fallback_uses_only_earbud_packshots() -> None:
+    earbuds_photos = _PRODUCT_PHOTO_POOLS["audio_earbuds"]
+
+    assert len(earbuds_photos) == 4
+    assert all("photo-1590658268037" in photo for photo in earbuds_photos)
+    assert all("photo-1505740420928" not in photo for photo in earbuds_photos)
+
+
 def test_health_liveness_does_not_wait_for_external_provider_checks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -118,7 +118,7 @@ describe("campaignClient & Asset Builders", () => {
     expect(sim.adalTraces.spanCount).toBeGreaterThanOrEqual(2);
   });
 
-  it("keeps backend AI image first and binds copy_output headlines/taglines onto AetherFlow AI posters", () => {
+  it("replaces legacy human imagery with earbuds and binds campaign copy to the poster", () => {
     const aetherBrief = CUSTOM_STARTER_TEMPLATES.find((t) => t.id === "starter-saas")!.brief;
     const adapted = adaptBackendCampaignToAssets(
       {
@@ -168,11 +168,10 @@ describe("campaignClient & Asset Builders", () => {
 
     expect(adapted.creatives).toHaveLength(1);
     const hero = adapted.creatives[0];
-    expect(hero.imageUrl).toBe(
-      "http://127.0.0.1:8011/api/campaigns/camp_aether_01/assets/asset_1_linkedin.png"
-    );
+    expect(hero.imageUrl).toContain("photo-1590658268037");
+    expect(hero.imageUrl).not.toContain("/api/campaigns/");
     expect(hero.options?.[0].imageUrl).toBe(hero.imageUrl);
-    expect(hero.options?.[0].label).toBe("AI Studio Render");
+    expect(hero.options?.[0].label).toBe("Studio Monolith");
     expect(hero.headline).toBe("Ship 12-Second Agentic PR Reviews");
     expect(hero.tagline).toBe("12-Second PR Reviews Without Drift.");
     expect(hero.ctaText).toBe("DEPLOY WORKFLOW →");

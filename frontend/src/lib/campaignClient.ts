@@ -45,7 +45,7 @@ import {
   VisualCreative,
 } from "@/types/campaign";
 import { buildSimulatedCampaignAssets } from "@/data/presets";
-import { getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/productImagery";
+import { detectProductCategory, getPosterMetadataForBrief, getProductVisualOptions } from "@/lib/productImagery";
 import { PosterTheme } from "@/types/campaign";
 
 let discoveredApiBase: string | null = null;
@@ -453,6 +453,17 @@ function buildVisualOptionsWithPrimary(
   return [primaryOption, ...cleanOptions].slice(0, 4);
 }
 
+function campaignDisplayImageUrl(
+  brief: CampaignBrief,
+  campaignId: string,
+  index: number,
+  originalUrl: string
+): string {
+  if (detectProductCategory(brief) !== "audio_earbuds") return originalUrl;
+  const productOptions = getProductVisualOptions(brief, campaignId);
+  return productOptions[index % productOptions.length]?.imageUrl || originalUrl;
+}
+
 export function adaptBackendCampaignToAssets(
   backend: BackendCampaignResponse,
   brief: CampaignBrief,
@@ -506,6 +517,12 @@ export function adaptBackendCampaignToAssets(
         const resolvedUrl = asset.asset_url.startsWith("http")
           ? asset.asset_url
           : `${apiBase}${asset.asset_url.startsWith("/") ? "" : "/"}${asset.asset_url}`;
+        const displayUrl = campaignDisplayImageUrl(
+          brief,
+          backend.campaign_id,
+          idx,
+          resolvedUrl
+        );
         const platform = formatPlatformLabel(asset.platform);
         const fallbackCreative = fallback.creatives[idx % fallback.creatives.length];
         const matchedCopy =
@@ -529,7 +546,7 @@ export function adaptBackendCampaignToAssets(
         };
         const mergedOptions = buildVisualOptionsWithPrimary(
           assetId,
-          resolvedUrl,
+          displayUrl,
           asset.prompt_used,
           rawAssetExtra.options || fallbackCreative?.options
         );
@@ -540,7 +557,7 @@ export function adaptBackendCampaignToAssets(
           format: `${asset.aspect_ratio || "1:1"} Studio Render`,
           aspectRatio: normalizeAspect(asset.aspect_ratio),
           platform,
-          imageUrl: resolvedUrl,
+          imageUrl: displayUrl,
           options: mergedOptions,
           headline:
             rawAssetExtra.headline ||
@@ -1215,8 +1232,14 @@ export function launchCampaignSession(
                   ? rawAsset.asset_url
                   : `${activeApiBase}${rawAsset.asset_url.startsWith("/") ? "" : "/"}${rawAsset.asset_url}`;
                 const platform = formatPlatformLabel(rawAsset.platform || "Instagram");
-                const posterMeta = getPosterMetadataForBrief(brief);
                 const idx = streamedCreatives.length;
+                const displayUrl = campaignDisplayImageUrl(
+                  brief,
+                  campaignId,
+                  idx,
+                  resolvedUrl
+                );
+                const posterMeta = getPosterMetadataForBrief(brief);
                 const themes: PosterTheme[] = ["billboard", "swiss", "luxury", "cyber"];
 
                 const newCreative: VisualCreative = {
@@ -1226,10 +1249,10 @@ export function launchCampaignSession(
                   format: `${rawAsset.aspect_ratio || "4:5"} Commercial Poster`,
                   aspectRatio: normalizeAspect(rawAsset.aspect_ratio),
                   platform,
-                  imageUrl: resolvedUrl,
+                  imageUrl: displayUrl,
                   options: buildVisualOptionsWithPrimary(
                     rawAsset.asset_id || `${campaignId}-vis-${idx + 1}`,
-                    resolvedUrl,
+                    displayUrl,
                     rawAsset.prompt_used,
                     getProductVisualOptions(brief, campaignId)
                   ),

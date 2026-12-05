@@ -173,9 +173,9 @@ _PRODUCT_PHOTO_POOLS: dict[str, list[str]] = {
     ],
     "audio_earbuds": [
         "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80",
-        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-        "https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&fit=crop&w=1200&q=80",
-        "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80&sat=-12",
+        "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80&sat=-20&con=8",
+        "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1200&q=80&sat=-24&con=12",
     ],
     "matcha_tea": [
         "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=1200&q=80",
@@ -2154,10 +2154,13 @@ class CampaignCoordinator:
             angle_title = str(c_item.get("title") or fallback_title)[:120]
             detected_category = _detect_product_category(req.brand_name, req.product_description)
             is_digital = _is_digital_service_category(detected_category)
+            is_audio_product = detected_category == "audio_earbuds"
             visual_medium = (
                 "Sleek dark-mode UI workstation, glowing architectural workflow nodes, and isometric "
                 "glass interface cards on obsidian studio pedestal — depict software/platform, never physical hardware like earbuds"
                 if is_digital
+                else "Product-only commercial photography of earbuds and their charging case, prominently isolated, with no people, faces, heads, ears, hands, portraits, or models"
+                if is_audio_product
                 else f"Ultra-clean commercial studio photography highlighting {req.brand_name} craft and textures"
             )
             prompt_used = str(
@@ -2168,17 +2171,26 @@ class CampaignCoordinator:
                     f"Palette: {', '.join(palette)}. {visual_medium}, no garbled text."
                 )
             )[:3800]
+            if is_audio_product:
+                prompt_used = (
+                    f"{prompt_used}. HARD REQUIREMENT: show only the earbuds and charging case as product objects. "
+                    "No humans, faces, heads, ears, hands, portraits, or lifestyle models."
+                )
             asset_id = f"asset_{idx + 1}_{uuid4().hex[:6]}"
 
-            # Try real Gemini native image generation first when GEMINI_API_KEY is active
-            img_result = await self._gemini_generate_image(
-                prompt_used, aspect_ratio=aspect, max_retries=2
-            )
-            if img_result is None:
-                # Open-source FLUX fallback generates bespoke visuals for ANY arbitrary product
-                img_result = await self._pollinations_generate_image(
-                    prompt_used, aspect_ratio=aspect, seed=idx + 17
+            # Earbud campaigns use the curated product packshot to guarantee no human model
+            # slips into a brand visual, even when an image model ignores its negative prompt.
+            img_result = None
+            if not is_audio_product:
+                # Try real Gemini native image generation first when GEMINI_API_KEY is active
+                img_result = await self._gemini_generate_image(
+                    prompt_used, aspect_ratio=aspect, max_retries=2
                 )
+                if img_result is None:
+                    # Open-source FLUX fallback generates bespoke visuals for ANY arbitrary product
+                    img_result = await self._pollinations_generate_image(
+                        prompt_used, aspect_ratio=aspect, seed=idx + 17
+                    )
             used_ai = img_result is not None
 
             if img_result is None:

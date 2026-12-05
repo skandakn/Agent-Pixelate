@@ -82,15 +82,15 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Lifestyle In-Situ",
         style: "lifestyle",
-        imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1400&q=85",
-        description: "Immersive deep-work focus state with premium audiophile acoustics in city setting.",
+        imageUrl: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1400&q=85&sat=-12",
+        description: "Earbuds and charging case presented as a clean product-only campaign shot.",
         lighting: "Moody neon atmospheric backlight with warm front key fill",
-        composition: "Candid lifestyle portrait emphasizing seamless ergonomic in-ear fit",
+        composition: "Isolated earbuds and open case, with no people, faces, ears, or hands",
       },
       {
         label: "Macro Craftsmanship",
         style: "macro",
-        imageUrl: "https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&fit=crop&w=1400&q=85",
+        imageUrl: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1400&q=85&sat=-20&con=8",
         description: "Ultra-close macro view of acoustic mic mesh, touch sensors, and titanium ring.",
         lighting: "Micro-diffused fiber-optic rim illuminating fine sound port apertures",
         composition: "Extreme diagonal macro highlighting microscopic acoustic engineering",
@@ -98,7 +98,7 @@ const CATEGORY_TEMPLATES: Record<string, CategoryTemplate> = {
       {
         label: "Dark Editorial",
         style: "editorial",
-        imageUrl: "https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1400&q=85",
+        imageUrl: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=1400&q=85&sat=-24&con=12",
         description: "Futuristic dark-mode editorial campaign framing bold industrial audio hardware.",
         lighting: "Cold cyan and violet split lighting with high contrast ratios",
         composition: "Floating hardware levitation over liquid dark reflection",

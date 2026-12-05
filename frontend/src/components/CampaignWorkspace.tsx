@@ -899,7 +899,9 @@ export function CampaignWorkspace() {
             onLaunch={() => handleLaunch()}
             onCancel={handleCancel}
           />
-          {shouldShowNamasteShowcase({
+          {!/\b(aether|headphones?|earbuds?|earphones?|audio|pods?)\b/i.test(
+            `${brief.productName} ${brief.productDescription}`
+          ) && shouldShowNamasteShowcase({
             status,
             videos,
             videoPipelineRun,
