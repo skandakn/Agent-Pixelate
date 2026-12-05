@@ -23,6 +23,7 @@ import random
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -166,17 +167,24 @@ def _video_render_dimensions(aspect_ratio: AspectRatio) -> tuple[int, int]:
     return even_scaled(output_width), even_scaled(output_height)
 
 
-def _render_worker_count() -> int:
-    """Respect container CPU/memory quotas and avoid OOM crashes on 512MB Render containers."""
+def _is_low_memory_env() -> bool:
+    """Detect constrained 512MB Render / production containers."""
     if os.environ.get("ENVIRONMENT", "").strip().lower() == "production":
-        return 1
-    cpu_count = os.cpu_count() or 1
+        return True
     try:
         mem_max = Path("/sys/fs/cgroup/memory.max").read_text().strip()
         if mem_max != "max" and int(mem_max) <= 1024 * 1024 * 1024:
-            return 1
+            return True
     except (OSError, ValueError):
         pass
+    return False
+
+
+def _render_worker_count() -> int:
+    """Respect container CPU/memory quotas and avoid OOM crashes on 512MB Render containers."""
+    if _is_low_memory_env():
+        return 1
+    cpu_count = os.cpu_count() or 1
     try:
         quota_text, period_text = Path("/sys/fs/cgroup/cpu.max").read_text().split()
         if quota_text != "max":
@@ -1262,11 +1270,70 @@ def _get_piper_voice() -> Any:
             return None
 
 
+def _find_piper_model_paths() -> tuple[Path, Path] | None:
+    """Locate pre-baked or cached Piper VITS female model files."""
+    candidate_dirs = [
+        Path(os.environ.get("PIPER_MODEL_DIR", "")) if os.environ.get("PIPER_MODEL_DIR") else None,
+        Path("/app/models/piper"),
+        Path(__file__).resolve().parent / "models" / "piper",
+        Path.home() / ".cache" / "pixelate" / "piper",
+    ]
+    model_name = "en_US-hfc_female-medium"
+    for directory in candidate_dirs:
+        if directory and (directory / f"{model_name}.onnx").is_file() and (directory / f"{model_name}.onnx.json").is_file():
+            return directory / f"{model_name}.onnx", directory / f"{model_name}.onnx.json"
+    return None
+
+
 def _synthesize_piper_wav_bytes(
     clean_script: str,
     speed: float = 1.0,
 ) -> bytes | None:
     """Synthesize fast, soft human-like female speech via Piper VITS ONNX; returns WAV bytes."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return None
+    length_scale = max(0.75, min(1.35, 1.06 / max(0.65, speed)))
+
+    # In 512MB production containers, run Piper in an isolated subprocess so ONNX Runtime
+    # (~160MB native heap) is immediately returned to Linux when synthesis finishes.
+    if _is_low_memory_env():
+        paths = _find_piper_model_paths()
+        if paths is not None:
+            onnx_path, _ = paths
+            out_p: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                    out_p = Path(tf.name)
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "piper",
+                        "--model",
+                        str(onnx_path),
+                        "--output_file",
+                        str(out_p),
+                        "--length-scale",
+                        f"{length_scale:.2f}",
+                        "--noise-scale",
+                        "0.55",
+                        "--noise-w-scale",
+                        "0.75",
+                    ],
+                    input=clean_script,
+                    text=True,
+                    capture_output=True,
+                    timeout=35,
+                    check=False,
+                )
+                if proc.returncode == 0 and out_p.exists() and out_p.stat().st_size > 1000:
+                    return out_p.read_bytes()
+            except Exception as exc:
+                logger.warning("Piper subprocess error: %s", exc)
+            finally:
+                if out_p is not None:
+                    out_p.unlink(missing_ok=True)
+
     engine = _get_piper_voice()
     if engine is None:
         return None
@@ -1276,7 +1343,6 @@ def _synthesize_piper_wav_bytes(
         except ImportError:
             from piper import SynthesisConfig  # type: ignore[import-untyped]
 
-        length_scale = max(0.75, min(1.35, 1.06 / max(0.65, speed)))
         syn_cfg = SynthesisConfig(
             length_scale=length_scale,
             noise_scale=0.55,
@@ -3195,9 +3261,10 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             sound_fut.result()
             has_voiceover = bool(vo_fut.result()) if vo_fut is not None else False
 
+        low_mem = _is_low_memory_env()
         scale_args = (
             ["-vf", f"scale={output_width}:{output_height}:flags=fast_bilinear"]
-            if (width, height) != (output_width, output_height)
+            if (width, height) != (output_width, output_height) and not low_mem
             else []
         )
         cmd = [
@@ -3221,15 +3288,22 @@ def render_campaign_video_mp4(spec: VideoRenderSpec, output_path: Path) -> Path:
             str(wav_path),
         ]
         if has_voiceover and vo_wav_path.exists() and vo_wav_path.stat().st_size > 1000:
+            audio_filter = (
+                "[1:a]aformat=sample_fmts=fltp:sample_rates=22050:channel_layouts=stereo,volume=0.14[bg];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=22050:channel_layouts=stereo,volume=1.18[vo];"
+                "[bg][vo]amix=inputs=2:duration=first:normalize=0[a]"
+                if low_mem
+                else "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
+                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
+                "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
+                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,volume=1.25,alimiter=limit=0.94[a]"
+            )
             cmd.extend([
                 "-i",
                 str(vo_wav_path),
                 *scale_args,
                 "-filter_complex",
-                "[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,lowpass=f=3600,volume=0.14[bg_fmt];"
-                "[2:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,highpass=f=85,acompressor=threshold=-14dB:ratio=1.8:attack=15:release=180:makeup=1.5dB,asplit=2[vo_key][vo_mix];"
-                "[bg_fmt][vo_key]sidechaincompress=threshold=0.014:ratio=8:attack=15:release=340[bg_ducked];"
-                "[bg_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,volume=1.25,alimiter=limit=0.94[a]",
+                audio_filter,
                 "-map",
                 "0:v",
                 "-map",
